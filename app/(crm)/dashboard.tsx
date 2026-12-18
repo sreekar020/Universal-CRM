@@ -16,62 +16,16 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Rect, Polyline, Line } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useAppStore, selectUser, selectWorkspace } from '../../src/store/appStore';
+import { useCrmStore } from '../../src/store/crmStore';
+import { BUSINESS_NICHES } from '../../src/types/niche';
+import {
+  getInitials,
+  getAvatarBg,
+  formatLeadSource,
+  getStageLabel,
+} from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
-
-// ─── Mock data ────────────────────────────────────────────────
-const PIPELINE_STAGES = [
-  { label: 'Site Visit Done', count: 18, pct: 0.75 },
-  { label: 'Offer Stage', count: 9, pct: 0.45 },
-  { label: 'Negotiation', count: 5, pct: 0.3 },
-];
-
-const FOLLOWUPS = [
-  {
-    id: '1',
-    name: 'Aarav Mehta',
-    time: '4:30 PM',
-    note: 'Site visit recap · 2BHK, Gachibowli',
-    type: 'call',
-    urgent: true,
-  },
-  {
-    id: '2',
-    name: 'Diya Sharma',
-    time: '6:00 PM',
-    note: 'Share offer letter · ₹92L',
-    type: 'chat',
-    urgent: false,
-  },
-];
-
-const RECENT_LEADS = [
-  {
-    id: '1',
-    initials: 'AM',
-    name: 'Aarav Mehta',
-    amount: '₹85L',
-    phone: '+91 98200 12345',
-    detail: '2BHK Gachibowli',
-    stage: 'Site Visit Done',
-    source: 'WhatsApp',
-    followup: 'Today, 4:30 PM',
-    followupColor: colors.accent,
-    avatarBg: '#B8C5B2',
-  },
-  {
-    id: '2',
-    initials: 'RI',
-    name: 'Rohan Iyer',
-    amount: '₹1.6 Cr',
-    phone: '+91 98111 22334',
-    detail: 'Villa, Kondapur',
-    stage: 'Offer',
-    source: 'Manual',
-    followup: 'Tomorrow',
-    followupColor: colors.textSecondary,
-    avatarBg: colors.accent,
-  },
-];
 
 function CallIcon({ size = 20, color = '#fff' }: { size?: number; color?: string }) {
   return (
@@ -118,6 +72,33 @@ function ClockIcon({ size = 12, color = '#C66A4A' }: { size?: number; color?: st
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
+  const user = useAppStore(selectUser);
+  const workspace = useAppStore(selectWorkspace);
+  const leads = useCrmStore((s) => s.leads);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
+  const unreadCount = useCrmStore(
+    (s) => s.notifications.filter((n) => !n.read).length
+  );
+
+  const niche = BUSINESS_NICHES[currentNicheId];
+  const displayName = user?.fullName?.split(' ')[0] ?? 'there';
+  const avatarInitials = user?.fullName ? getInitials(user.fullName) : 'UC';
+  const workspaceName = workspace?.name ?? '—';
+
+  const firstStageId = niche.stages[0]?.id;
+  const newLeadsCount = leads.filter((l) => l.stageId === firstStageId).length;
+  const dueTodayCount = leads.filter((l) =>
+    (l.followUpAt ?? '').toLowerCase().includes('today')
+  ).length;
+
+  const pipelineOverview = niche.stages.slice(0, 3).map((stage) => {
+    const count = leads.filter((l) => l.stageId === stage.id).length;
+    const pct = leads.length > 0 ? Math.max(count / leads.length, count > 0 ? 0.15 : 0) : 0;
+    return { id: stage.id, label: stage.label, count, pct };
+  });
+
+  const followups = leads.filter((l) => Boolean(l.followUpAt)).slice(0, 2);
+  const recentLeads = leads.slice(0, 3);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -133,24 +114,24 @@ export default function DashboardScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>SR</Text>
+              <Text style={styles.avatarText}>{avatarInitials}</Text>
             </View>
             <View>
-              <Text style={styles.greeting}>Good morning, Sreekar</Text>
+              <Text style={styles.greeting}>Good morning, {displayName}</Text>
               <View style={styles.workspaceRow}>
-                <Text style={styles.workspaceName}>UrbanNest Realty</Text>
+                <Text style={styles.workspaceName}>{workspaceName}</Text>
                 <View style={styles.nichePill}>
-                  <Text style={styles.nichePillText}>Real Estate</Text>
+                  <Text style={styles.nichePillText}>{niche.title}</Text>
                 </View>
               </View>
             </View>
           </View>
           <TouchableOpacity
             style={styles.bellBtn}
-            onPress={() => router.push('/(crm)/notifications' as any)}
+            onPress={() => router.push('/(crm)/notifications')}
           >
             <BellIcon size={20} />
-            <View style={styles.bellDot} />
+            {unreadCount > 0 ? <View style={styles.bellDot} /> : null}
           </TouchableOpacity>
         </View>
 
@@ -160,11 +141,11 @@ export default function DashboardScreen() {
           <View style={styles.heroRow}>
             <View>
               <Text style={styles.heroAmount}>₹1.24 Cr</Text>
-              <Text style={styles.heroSub}>+18% this month · 42 leads</Text>
+              <Text style={styles.heroSub}>+18% this month · {leads.length} leads</Text>
             </View>
             <TouchableOpacity
               style={styles.addLeadBtn}
-              onPress={() => router.push('/(crm)/add-lead' as any)}
+              onPress={() => router.push('/(crm)/add-lead')}
               activeOpacity={0.85}
             >
               <Text style={styles.addLeadText}>+ Add Lead</Text>
@@ -175,15 +156,15 @@ export default function DashboardScreen() {
         {/* ── Metric Cards ── */}
         <View style={styles.metricsRow}>
           <View style={styles.metricCard}>
-            <Text style={styles.metricValue}>128</Text>
+            <Text style={styles.metricValue}>{leads.length}</Text>
             <Text style={styles.metricLabel}>Total Leads</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={styles.metricValue}>14</Text>
+            <Text style={styles.metricValue}>{newLeadsCount}</Text>
             <Text style={styles.metricLabel}>New</Text>
           </View>
           <View style={styles.metricCard}>
-            <Text style={styles.metricValue}>6</Text>
+            <Text style={styles.metricValue}>{dueTodayCount}</Text>
             <Text style={styles.metricLabel}>Due Today</Text>
           </View>
         </View>
@@ -191,13 +172,13 @@ export default function DashboardScreen() {
         {/* ── Pipeline Overview ── */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Pipeline overview</Text>
-          <TouchableOpacity onPress={() => router.push('/(crm)/pipeline' as any)}>
+          <TouchableOpacity onPress={() => router.push('/(crm)/pipeline')}>
             <Text style={styles.viewAll}>View all</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.card}>
-          {PIPELINE_STAGES.map((stage, i) => (
-            <View key={i} style={i > 0 ? { marginTop: 12 } : undefined}>
+          {pipelineOverview.map((stage, i) => (
+            <View key={stage.id} style={i > 0 ? { marginTop: 12 } : undefined}>
               <View style={styles.pipelineRow}>
                 <Text style={styles.pipelineLabel}>{stage.label}</Text>
                 <Text style={styles.pipelineCount}>{stage.count}</Text>
@@ -213,68 +194,90 @@ export default function DashboardScreen() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Today's follow-ups</Text>
           <View style={styles.dueBadge}>
-            <Text style={styles.dueBadgeText}>6 due</Text>
+            <Text style={styles.dueBadgeText}>{dueTodayCount} due</Text>
           </View>
         </View>
-        {FOLLOWUPS.map((f) => (
-          <TouchableOpacity
-            key={f.id}
-            style={[styles.followupCard, f.urgent && styles.followupCardUrgent]}
-            activeOpacity={0.75}
-            onPress={() => router.push('/(crm)/lead-details' as any)}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.followupName}>{f.name} · {f.time}</Text>
-              <Text style={styles.followupNote}>{f.note}</Text>
-            </View>
-            <View style={[styles.followupIcon, f.type === 'call' ? styles.followupIconCall : styles.followupIconChat]}>
-              {f.type === 'call'
-                ? <CallIcon size={18} color="#fff" />
-                : <ChatIcon size={18} color={colors.textPrimary} />
+        {followups.map((lead, idx) => {
+          const urgent = idx === 0;
+          const detail = lead.customFields.detail ?? lead.customFields.amount ?? '';
+          return (
+            <TouchableOpacity
+              key={lead.id}
+              style={[styles.followupCard, urgent && styles.followupCardUrgent]}
+              activeOpacity={0.75}
+              onPress={() =>
+                router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
               }
-            </View>
-          </TouchableOpacity>
-        ))}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={styles.followupName}>
+                  {lead.name} · {lead.followUpAt}
+                </Text>
+                <Text style={styles.followupNote}>{lead.notes ?? detail}</Text>
+              </View>
+              <View style={[styles.followupIcon, urgent ? styles.followupIconCall : styles.followupIconChat]}>
+                {urgent
+                  ? <CallIcon size={18} color="#fff" />
+                  : <ChatIcon size={18} color={colors.textPrimary} />
+                }
+              </View>
+            </TouchableOpacity>
+          );
+        })}
 
         {/* ── Recent Leads ── */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Recent leads</Text>
-          <TouchableOpacity onPress={() => router.push('/(crm)/leads' as any)}>
+          <TouchableOpacity onPress={() => router.push('/(crm)/leads')}>
             <Text style={styles.viewAll}>See all</Text>
           </TouchableOpacity>
         </View>
-        {RECENT_LEADS.map((lead) => (
-          <TouchableOpacity
-            key={lead.id}
-            style={styles.leadCard}
-            activeOpacity={0.75}
-            onPress={() => router.push('/(crm)/lead-details' as any)}
-          >
-            <View style={[styles.leadAvatar, { backgroundColor: lead.avatarBg }]}>
-              <Text style={styles.leadAvatarText}>{lead.initials}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.leadTopRow}>
-                <Text style={styles.leadName}>{lead.name}</Text>
-                <Text style={styles.leadAmount}>{lead.amount}</Text>
+        {recentLeads.map((lead) => {
+          const isToday = (lead.followUpAt ?? '').toLowerCase().includes('today');
+          const followupColor = isToday ? colors.accent : colors.textSecondary;
+          const stageLabel = getStageLabel(currentNicheId, lead.stageId);
+          return (
+            <TouchableOpacity
+              key={lead.id}
+              style={styles.leadCard}
+              activeOpacity={0.75}
+              onPress={() =>
+                router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
+              }
+            >
+              <View style={[styles.leadAvatar, { backgroundColor: getAvatarBg(lead.id) }]}>
+                <Text style={styles.leadAvatarText}>{getInitials(lead.name)}</Text>
               </View>
-              <Text style={styles.leadSub}>{lead.phone} · {lead.detail}</Text>
-              <View style={styles.leadMeta}>
-                <View style={styles.stagePill}>
-                  <Text style={styles.stagePillText}>{lead.stage}</Text>
+              <View style={{ flex: 1 }}>
+                <View style={styles.leadTopRow}>
+                  <Text style={styles.leadName}>{lead.name}</Text>
+                  <Text style={styles.leadAmount}>{lead.customFields.amount ?? '—'}</Text>
                 </View>
-                <View style={styles.metaItem}>
-                  <PersonIcon size={12} />
-                  <Text style={styles.metaText}>{lead.source}</Text>
-                </View>
-                <View style={styles.metaItem}>
-                  <ClockIcon size={12} color={lead.followupColor} />
-                  <Text style={[styles.metaText, { color: lead.followupColor }]}>{lead.followup}</Text>
+                <Text style={styles.leadSub}>
+                  {lead.phone}
+                  {lead.customFields.detail ? ` · ${lead.customFields.detail}` : ''}
+                </Text>
+                <View style={styles.leadMeta}>
+                  <View style={styles.stagePill}>
+                    <Text style={styles.stagePillText}>{stageLabel}</Text>
+                  </View>
+                  <View style={styles.metaItem}>
+                    <PersonIcon size={12} />
+                    <Text style={styles.metaText}>{formatLeadSource(lead.source)}</Text>
+                  </View>
+                  {lead.followUpAt ? (
+                    <View style={styles.metaItem}>
+                      <ClockIcon size={12} color={followupColor} />
+                      <Text style={[styles.metaText, { color: followupColor }]}>
+                        {lead.followUpAt}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </View>
-            </View>
-          </TouchableOpacity>
-        ))}
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
       <TabBar />
     </View>

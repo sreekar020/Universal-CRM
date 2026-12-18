@@ -99,3 +99,31 @@ export const businessSetupSchema = z.object({
 });
 
 export type BusinessSetupFormData = z.infer<typeof businessSetupSchema>;
+
+// ── Add / Edit Lead ───────────────────────────────────────────
+
+export const leadSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters')
+    .max(80, 'Full name is too long'),
+
+  phone: z
+    .string()
+    .trim()
+    .min(6, 'Phone number is too short')
+    .max(15, 'Phone number is too long')
+    .regex(/^[0-9\s\-\+\(\)]+$/, 'Please enter a valid phone number'),
+
+  email: z
+    .string()
+    .trim()
+    .email('Please enter a valid email address')
+    .optional()
+    .or(z.literal('')),
+
+  notes: z.string().max(500, 'Notes are too long').optional(),
+});
+
+export type LeadFormData = z.infer<typeof leadSchema>;

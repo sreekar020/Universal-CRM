@@ -23,7 +23,7 @@ interface AppState {
 
   // Actions
   setSession: (session: AuthSession) => void;
-  loginUser: (session: AuthSession) => void;
+  loginWithWorkspace: (session: AuthSession, workspace: Workspace) => void;
   setOnboardingNiche: (nicheId: BusinessNicheId) => void;
   setWorkspace: (workspace: Workspace) => void;
   completeOnboarding: (workspace: Workspace) => void;
@@ -50,12 +50,16 @@ export const useAppStore = create<AppState>((set) => ({
       authState: 'onboarding',
     }),
 
-  // loginUser — used by Login: existing user, skip onboarding, go straight to CRM
-  loginUser: (session: AuthSession) =>
+  // loginWithWorkspace — used by Login when an existing workspace is found
+  loginWithWorkspace: (session: AuthSession, workspace: Workspace) =>
     set({
       session,
       user: session.user,
       authState: 'ready',
+      onboarding: {
+        selectedNiche: workspace.nicheId,
+        workspace,
+      },
     }),
 
   setOnboardingNiche: (nicheId: BusinessNicheId) =>

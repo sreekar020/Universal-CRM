@@ -11,10 +11,13 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line } from 'react-native-svg';
 import { colors, textStyles, layout, radius } from '../../src/theme';
+import { useAppStore, selectWorkspace } from '../../src/store/appStore';
+import { useCrmStore } from '../../src/store/crmStore';
+import { DOCUMENT_META, formatINR, getDocumentTotal } from '../../src/data/mock';
 
 function ArrowLeftIcon({ color = '#252A26', size = 20 }: { color?: string; size?: number }) {
   return (
@@ -55,14 +58,46 @@ function ChatIcon({ color = '#fff', size = 18 }: { color?: string; size?: number
   );
 }
 
-const LINE_ITEMS = [
-  { desc: 'Token Advance — 3BHK, Madhapur', amount: '₹1,00,000' },
-  { desc: 'Registration assistance', amount: '₹15,000' },
-  { desc: 'Interior consultation (optional)', amount: '₹25,000' },
-];
-
 export default function DocumentPreviewScreen() {
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const docId = Array.isArray(id) ? id[0] : id;
+  const documents = useCrmStore((s) => s.documents);
+  const contacts = useCrmStore((s) => s.contacts);
+  const workspace = useAppStore(selectWorkspace);
+
+  const doc = documents.find((d) => d.id === docId);
+
+  if (!doc) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          paddingTop: insets.top + 12,
+          paddingHorizontal: layout.screenPaddingH,
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 12,
+        }}
+      >
+        <Text style={styles.docRef}>Document not found</Text>
+        <TouchableOpacity
+          style={styles.iconBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.85}
+        >
+          <ArrowLeftIcon />
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const contact = contacts.find((c) => c.id === doc.contactId);
+  const meta = DOCUMENT_META[doc.id];
+  const refLabel = meta?.ref ?? `${doc.type === 'quote' ? 'QT' : 'INV'}-${doc.id}`;
+  const typeLabel = doc.type === 'quote' ? 'Quotation' : 'Invoice';
+  const totalAmount = getDocumentTotal(doc);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -80,8 +115,10 @@ export default function DocumentPreviewScreen() {
             <ArrowLeftIcon />
           </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.docRef}>QT-2041</Text>
-            <Text style={styles.docMeta}>Quotation · Diya Sharma</Text>
+            <Text style={styles.docRef}>{refLabel}</Text>
+            <Text style={styles.docMeta}>
+              {typeLabel} · {contact?.name ?? '—'}
+            </Text>
           </View>
           <TouchableOpacity style={styles.iconBtn}>
             <ShareIcon />
@@ -93,13 +130,13 @@ export default function DocumentPreviewScreen() {
           {/* Business header */}
           <View style={styles.docHeader}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.businessName}>UrbanNest Realty</Text>
+              <Text style={styles.businessName}>{workspace?.name ?? '—'}</Text>
               <Text style={styles.businessSub}>
-                Jubilee Hills, Hyderabad · GSTIN 36AABCU1234F1Z5
+                {workspace?.address ?? '—'}
               </Text>
             </View>
             <View style={styles.sentBadge}>
-              <Text style={styles.sentBadgeText}>SENT</Text>
+              <Text style={styles.sentBadgeText}>{doc.status.toUpperCase()}</Text>
             </View>
           </View>
 
@@ -109,20 +146,22 @@ export default function DocumentPreviewScreen() {
           <View style={styles.billingRow}>
             <View>
               <Text style={styles.billingLabel}>Billed to</Text>
-              <Text style={styles.billingValue}>Diya Sharma</Text>
+              <Text style={styles.billingValue}>{contact?.name ?? '—'}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={styles.billingLabel}>Valid till</Text>
-              <Text style={styles.billingValue}>28 Oct 2026</Text>
+              <Text style={styles.billingValue}>{meta?.validTill ?? '—'}</Text>
             </View>
           </View>
 
           {/* Line items */}
           <View style={styles.lineItems}>
-            {LINE_ITEMS.map((item, i) => (
-              <View key={i} style={styles.lineItem}>
-                <Text style={styles.lineItemDesc}>{item.desc}</Text>
-                <Text style={styles.lineItemAmount}>{item.amount}</Text>
+            {doc.lineItems.map((item) => (
+              <View key={item.id} style={styles.lineItem}>
+                <Text style={styles.lineItemDesc}>{item.description}</Text>
+                <Text style={styles.lineItemAmount}>
+                  {formatINR(item.quantity * item.unitPrice)}
+                </Text>
               </View>
             ))}
           </View>
@@ -132,19 +171,19 @@ export default function DocumentPreviewScreen() {
           {/* Total */}
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalAmount}>₹1,40,000</Text>
+            <Text style={styles.totalAmount}>{formatINR(totalAmount)}</Text>
           </View>
 
           {/* Payment note */}
-          <View style={styles.paymentNote}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-              <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke={colors.textSecondary} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
-              <Polyline points="14 2 14 8 20 8" stroke={colors.textSecondary} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-            <Text style={styles.paymentNoteText}>
-              Includes payment schedule · 10% token, 80% on registration, 10% on handover.
-            </Text>
-          </View>
+          {doc.notes ? (
+            <View style={styles.paymentNote}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke={colors.textSecondary} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points="14 2 14 8 20 8" stroke={colors.textSecondary} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+              <Text style={styles.paymentNoteText}>{doc.notes}</Text>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 

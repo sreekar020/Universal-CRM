@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────
 //  Universal CRM — Add / Edit Lead (Screen 10)
-//  Sections: Basic Info, Lead Info, Property Details (Real Estate)
+//  Sections: Basic Info, Lead Info, Niche Details
 // ─────────────────────────────────────────────────────────────
 
 import React, { useState } from 'react';
@@ -9,13 +9,23 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   StyleSheet,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { router } from 'expo-router';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line } from 'react-native-svg';
-import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { colors, textStyles, layout, radius } from '../../src/theme';
+import { leadSchema, type LeadFormData } from '../../src/schemas';
+import { useAppStore, selectWorkspace } from '../../src/store/appStore';
+import { useCrmStore } from '../../src/store/crmStore';
+import { BUSINESS_NICHES } from '../../src/types/niche';
+import { DEFAULT_WORKSPACE_ID, getStageLabel } from '../../src/data/mock';
+import { FormInput } from '../../src/components/ui/FormInput';
 
 function CloseIcon({ color = '#252A26', size = 18 }: { color?: string; size?: number }) {
   return (
@@ -57,25 +67,106 @@ function CalendarIcon({ color = '#77786F', size = 18 }: { color?: string; size?:
 const TAGS = ['Hot', 'Site visit', '+ Tag'];
 
 interface SelectProps {
-  label: string;
   value: string;
+  onPress: () => void;
 }
 
-function SelectField({ label, value }: SelectProps) {
+function SelectField({ value, onPress }: SelectProps) {
   return (
-    <View style={styles.selectField}>
+    <TouchableOpacity style={styles.selectField} activeOpacity={0.75} onPress={onPress}>
       <Text style={styles.selectValue}>{value}</Text>
       <ChevronDownIcon />
-    </View>
+    </TouchableOpacity>
   );
 }
 
 export default function AddLeadScreen() {
   const insets = useSafeAreaInsets();
-  const [selectedTags, setSelectedTags] = useState(['Hot', 'Site visit']);
+  const workspace = useAppStore(selectWorkspace);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
+  const addLead = useCrmStore((s) => s.addLead);
+
+  const niche = BUSINESS_NICHES[currentNicheId];
+  const [selectedStageId, setSelectedStageId] = useState(
+    niche.stages[0]?.id ?? 'inquiry'
+  );
+  const [selectedTags, setSelectedTags] = useState<string[]>(['Hot']);
+  const [budget, setBudget] = useState('');
+  const [preferredArea, setPreferredArea] = useState('');
+  const [siteVisit, setSiteVisit] = useState('');
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LeadFormData>({
+    resolver: zodResolver(leadSchema),
+    defaultValues: {
+      name: '',
+      phone: '',
+      email: '',
+      notes: '',
+    },
+    mode: 'onTouched',
+  });
+
+  const showComingSoon = (feature: string) => {
+    Alert.alert(feature, 'Coming soon');
+  };
+
+  const handleStageSelect = () => {
+    Alert.alert(
+      'Select Stage',
+      `Choose a ${niche.title} pipeline stage`,
+      [
+        ...niche.stages.map((stage) => ({
+          text: stage.id === selectedStageId ? `${stage.label} (selected)` : stage.label,
+          onPress: () => setSelectedStageId(stage.id),
+        })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ]
+    );
+  };
+
+  const onSubmit = (data: LeadFormData) => {
+    const cleanEmail = data.email?.trim() || undefined;
+    const cleanNotes = data.notes?.trim() || undefined;
+    const cleanBudget = budget.trim();
+    const cleanArea = preferredArea.trim();
+    const cleanVisit = siteVisit.trim();
+
+    addLead({
+      workspaceId: workspace?.id ?? DEFAULT_WORKSPACE_ID,
+      name: data.name.trim(),
+      phone: data.phone.trim(),
+      email: cleanEmail,
+      source: 'social-media',
+      stageId: selectedStageId,
+      assigneeId: 'Priya Nair',
+      notes: cleanNotes,
+      followUpAt: cleanVisit || undefined,
+      customFields: {
+        amount: cleanBudget || '—',
+        detail: cleanArea || niche.title,
+        preferredArea: cleanArea || '—',
+        propertyType: niche.title,
+        siteVisit: cleanVisit || '—',
+        budgetRange: cleanBudget || '—',
+        tags: selectedTags.join(','),
+        createdLabel: 'Just now',
+      },
+    });
+
+    router.back();
+  };
+
+  const selectedStageLabel = getStageLabel(currentNicheId, selectedStageId);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -93,7 +184,7 @@ export default function AddLeadScreen() {
             </TouchableOpacity>
             <View>
               <Text style={styles.pageTitle}>Add new lead</Text>
-              <Text style={styles.pageSubtitle}>Real Estate workspace</Text>
+              <Text style={styles.pageSubtitle}>{niche.title} workspace</Text>
             </View>
           </View>
           <TouchableOpacity onPress={() => router.back()}>
@@ -104,35 +195,67 @@ export default function AddLeadScreen() {
         {/* ── A: Basic Information ── */}
         <View style={styles.section}>
           <Text style={styles.sectionLetter}>A · BASIC INFORMATION</Text>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Full Name</Text>
-            <TextInput
-              style={styles.textInput}
-              placeholder="Neha Kulkarni"
-              placeholderTextColor={colors.textPrimary}
-              defaultValue="Neha Kulkarni"
-            />
-          </View>
-          <View style={styles.fieldRow}>
-            <View style={[styles.fieldGroup, { flex: 1 }]}>
-              <Text style={styles.fieldLabel}>Phone</Text>
-              <TextInput
-                style={styles.textInput}
+          <Controller
+            control={control}
+            name="name"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <FormInput
+                label="Full Name"
+                placeholder="Enter full name"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                error={errors.name?.message}
+                autoCapitalize="words"
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="phone"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <FormInput
+                label="Phone"
                 placeholder="+91 98..."
-                placeholderTextColor={colors.textSecondary}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                error={errors.phone?.message}
                 keyboardType="phone-pad"
               />
-            </View>
-            <View style={[styles.fieldGroup, { flex: 1 }]}>
-              <Text style={styles.fieldLabel}>Email</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="neha@..."
-                placeholderTextColor={colors.textSecondary}
+            )}
+          />
+          <Controller
+            control={control}
+            name="email"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <FormInput
+                label="Email (optional)"
+                placeholder="name@example.com"
+                value={value ?? ''}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                error={errors.email?.message}
                 keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
               />
-            </View>
-          </View>
+            )}
+          />
+          <Controller
+            control={control}
+            name="notes"
+            render={({ field: { onChange, onBlur, value } }) => (
+              <FormInput
+                label="Notes (optional)"
+                placeholder="Requirement or follow-up notes"
+                value={value ?? ''}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                error={errors.notes?.message}
+              />
+            )}
+          />
         </View>
 
         {/* ── B: Lead Information ── */}
@@ -141,16 +264,16 @@ export default function AddLeadScreen() {
           <View style={styles.fieldRow}>
             <View style={[styles.fieldGroup, { flex: 1 }]}>
               <Text style={styles.fieldLabel}>Source</Text>
-              <SelectField label="Source" value="WhatsApp" />
+              <SelectField value="WhatsApp" onPress={() => showComingSoon('Source')} />
             </View>
             <View style={[styles.fieldGroup, { flex: 1 }]}>
               <Text style={styles.fieldLabel}>Stage</Text>
-              <SelectField label="Stage" value="Inquiry" />
+              <SelectField value={selectedStageLabel} onPress={handleStageSelect} />
             </View>
           </View>
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Assign To</Text>
-            <SelectField label="Assign To" value="Priya Nair" />
+            <SelectField value="Priya Nair" onPress={() => showComingSoon('Assign To')} />
           </View>
           {/* Tags */}
           <View style={styles.tagsRow}>
@@ -166,11 +289,13 @@ export default function AddLeadScreen() {
                     isAdd && styles.tagAdd,
                   ]}
                   onPress={() => {
-                    if (!isAdd) {
-                      setSelectedTags((prev) =>
-                        prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-                      );
+                    if (isAdd) {
+                      showComingSoon('Custom tags');
+                      return;
                     }
+                    setSelectedTags((prev) =>
+                      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                    );
                   }}
                   activeOpacity={0.75}
                 >
@@ -183,51 +308,43 @@ export default function AddLeadScreen() {
           </View>
         </View>
 
-        {/* ── C: Property Details (Real Estate niche) ── */}
+        {/* ── C: Niche Details ── */}
         <View style={[styles.section, styles.sectionHighlighted]}>
           <View style={styles.sectionTitleRow}>
-            <Text style={styles.sectionLetter}>C · PROPERTY DETAILS</Text>
-            <Text style={styles.nicheLabel}>Real Estate</Text>
+            <Text style={styles.sectionLetter}>C · DETAILS</Text>
+            <Text style={styles.nicheLabel}>{niche.title}</Text>
           </View>
           <View style={styles.fieldRow}>
             <View style={[styles.fieldGroup, { flex: 1 }]}>
-              <Text style={styles.fieldLabel}>Budget</Text>
-              <TextInput
-                style={styles.textInput}
+              <FormInput
+                label="Budget"
                 placeholder="₹80–90L"
-                placeholderTextColor={colors.textPrimary}
-                defaultValue="₹80–90L"
+                value={budget}
+                onChangeText={setBudget}
               />
             </View>
             <View style={[styles.fieldGroup, { flex: 1 }]}>
-              <Text style={styles.fieldLabel}>Property Type</Text>
-              <SelectField label="Property Type" value="2BHK" />
-            </View>
-          </View>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Preferred Area</Text>
-            <View style={styles.textInputWithIcon}>
-              <TextInput
-                style={[styles.textInput, { flex: 1 }]}
-                placeholder="Gachibowli, Hyderabad"
-                placeholderTextColor={colors.textPrimary}
-                defaultValue="Gachibowli, Hyderabad"
+              <Text style={styles.fieldLabel}>{niche.customFields[0] ?? 'Type'}</Text>
+              <SelectField
+                value="Select"
+                onPress={() => showComingSoon(niche.customFields[0] ?? 'Type')}
               />
-              <LocationIcon />
             </View>
           </View>
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Site Visit Date</Text>
-            <View style={styles.textInputWithIcon}>
-              <TextInput
-                style={[styles.textInput, { flex: 1 }]}
-                placeholder="15 Oct 2026 · 11:00 AM"
-                placeholderTextColor={colors.textPrimary}
-                defaultValue="15 Oct 2026 · 11:00 AM"
-              />
-              <CalendarIcon />
-            </View>
-          </View>
+          <FormInput
+            label={niche.customFields[2] ?? 'Preferred Area'}
+            placeholder="Location or preference"
+            value={preferredArea}
+            onChangeText={setPreferredArea}
+            rightIcon={<LocationIcon />}
+          />
+          <FormInput
+            label="Follow-up / Visit Date"
+            placeholder="Today, 5:00 PM"
+            value={siteVisit}
+            onChangeText={setSiteVisit}
+            rightIcon={<CalendarIcon />}
+          />
         </View>
       </ScrollView>
 
@@ -236,12 +353,12 @@ export default function AddLeadScreen() {
         <TouchableOpacity
           style={styles.saveBtn}
           activeOpacity={0.85}
-          onPress={() => router.back()}
+          onPress={handleSubmit(onSubmit)}
         >
           <Text style={styles.saveBtnText}>Save Lead</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -287,28 +404,6 @@ const styles = StyleSheet.create({
   fieldGroup: { gap: 6 },
   fieldRow: { flexDirection: 'row', gap: 10 },
   fieldLabel: { ...textStyles.caption, color: colors.textPrimary, fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
-  textInput: {
-    backgroundColor: colors.bg,
-    borderRadius: radius.input,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    ...textStyles.body,
-    color: colors.textPrimary,
-    fontSize: 14,
-  },
-  textInputWithIcon: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.bg,
-    borderRadius: radius.input,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
-  },
   selectField: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -349,4 +444,3 @@ const styles = StyleSheet.create({
   },
   saveBtnText: { ...textStyles.button, color: colors.textInverse, fontSize: 16 },
 });
-

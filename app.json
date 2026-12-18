@@ -37,7 +37,8 @@
           "backgroundColor": "#F6F3EB"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sqlite"
     ]
   }
 }

@@ -9,17 +9,19 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Platform,
 } from 'react-native';
-import { router, usePathname } from 'expo-router';
+import { router, usePathname, type Href } from 'expo-router';
 import Svg, { Path, Circle, Rect, Polyline } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, textStyles, spacing } from '../../theme';
+import { colors, textStyles } from '../../theme';
+
+type TabKey = 'home' | 'leads' | 'pipeline' | 'tasks' | 'more';
 
 interface TabItem {
-  key: string;
+  key: TabKey;
   label: string;
-  route: string;
+  route: Href;
+  segment: string;
   icon: (active: boolean) => React.ReactNode;
 }
 
@@ -27,7 +29,7 @@ function HomeTabIcon({ active }: { active: boolean }) {
   const c = active ? colors.primary : colors.textSecondary;
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke={c} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke={c} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
       <Polyline points="9 22 9 12 15 12 15 22" stroke={c} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
@@ -83,40 +85,66 @@ const TABS: TabItem[] = [
     key: 'home',
     label: 'Home',
     route: '/(crm)/dashboard',
+    segment: '/dashboard',
     icon: (active) => <HomeTabIcon active={active} />,
   },
   {
     key: 'leads',
     label: 'Leads',
     route: '/(crm)/leads',
+    segment: '/leads',
     icon: (active) => <LeadsTabIcon active={active} />,
   },
   {
     key: 'pipeline',
     label: 'Pipeline',
     route: '/(crm)/pipeline',
+    segment: '/pipeline',
     icon: (active) => <PipelineTabIcon active={active} />,
   },
   {
     key: 'tasks',
     label: 'Tasks',
     route: '/(crm)/tasks',
+    segment: '/tasks',
     icon: (active) => <TasksTabIcon active={active} />,
   },
   {
     key: 'more',
     label: 'More',
     route: '/(crm)/settings',
+    segment: '/settings',
     icon: (active) => <MoreTabIcon active={active} />,
   },
 ];
 
-function getActiveKey(pathname: string): string {
-  if (pathname.includes('/leads') || pathname.includes('/lead-details') || pathname.includes('/add-lead')) return 'leads';
-  if (pathname.includes('/pipeline')) return 'pipeline';
-  if (pathname.includes('/tasks')) return 'tasks';
-  if (pathname.includes('/settings') || pathname.includes('/contacts') || pathname.includes('/notifications') || pathname.includes('/team') || pathname.includes('/quotes')) return 'more';
-  return 'home';
+function matchesRoute(pathname: string, segment: string): boolean {
+  return pathname === segment || pathname.endsWith(segment);
+}
+
+function getActiveKey(pathname: string): TabKey | null {
+  if (matchesRoute(pathname, '/dashboard')) return 'home';
+  if (
+    matchesRoute(pathname, '/leads') ||
+    matchesRoute(pathname, '/lead-details') ||
+    matchesRoute(pathname, '/add-lead')
+  ) {
+    return 'leads';
+  }
+  if (matchesRoute(pathname, '/pipeline')) return 'pipeline';
+  if (matchesRoute(pathname, '/tasks')) return 'tasks';
+  if (
+    matchesRoute(pathname, '/settings') ||
+    matchesRoute(pathname, '/contacts') ||
+    matchesRoute(pathname, '/contact-details') ||
+    matchesRoute(pathname, '/notifications') ||
+    matchesRoute(pathname, '/team') ||
+    matchesRoute(pathname, '/quotes') ||
+    matchesRoute(pathname, '/document-preview')
+  ) {
+    return 'more';
+  }
+  return null;
 }
 
 export default function TabBar() {
@@ -132,7 +160,11 @@ export default function TabBar() {
           <TouchableOpacity
             key={tab.key}
             style={styles.tab}
-            onPress={() => router.push(tab.route as any)}
+            onPress={() => {
+              if (!matchesRoute(pathname, tab.segment)) {
+                router.replace(tab.route);
+              }
+            }}
             activeOpacity={0.7}
           >
             <View style={[styles.iconWrap, isActive && styles.iconWrapActive]}>

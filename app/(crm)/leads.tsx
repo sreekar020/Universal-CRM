@@ -16,67 +16,15 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import { BUSINESS_NICHES } from '../../src/types/niche';
+import {
+  getInitials,
+  getAvatarBg,
+  formatLeadSource,
+  getStageLabel,
+} from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
-
-// ─── Mock Data ────────────────────────────────────────────────
-const LEADS = [
-  {
-    id: '1',
-    initials: 'AM',
-    name: 'Aarav Mehta',
-    amount: '₹85L',
-    phone: '+91 98200 12345',
-    detail: '2BHK, Gachibowli',
-    stage: 'Site Visit Done',
-    stageFilter: 'In Progress',
-    source: 'WhatsApp',
-    followup: 'Today, 4:30 PM',
-    followupColor: colors.accent,
-    avatarBg: '#B8C5B2',
-  },
-  {
-    id: '2',
-    initials: 'DS',
-    name: 'Diya Sharma',
-    amount: '₹92L',
-    phone: '+91 99870 44556',
-    detail: '3BHK, Madhapur',
-    stage: 'Offer',
-    stageFilter: 'In Progress',
-    source: 'WhatsApp',
-    followup: 'Today, 6 PM',
-    followupColor: colors.accent,
-    avatarBg: colors.accent,
-  },
-  {
-    id: '3',
-    initials: 'RI',
-    name: 'Rohan Iyer',
-    amount: '₹1.6 Cr',
-    phone: '+91 98111 22334',
-    detail: 'Villa, Kondapur',
-    stage: 'Negotiation',
-    stageFilter: 'In Progress',
-    source: 'Manual',
-    followup: 'Tomorrow',
-    followupColor: colors.textSecondary,
-    avatarBg: '#B8C5B2',
-  },
-  {
-    id: '4',
-    initials: 'FK',
-    name: 'Fatima Khan',
-    amount: '₹48L',
-    phone: '+91 97654 33221',
-    detail: 'Plot, Shadnagar',
-    stage: 'Inquiry',
-    stageFilter: 'New',
-    source: 'Manual',
-    followup: '',
-    followupColor: colors.textSecondary,
-    avatarBg: '#B8C5B2',
-  },
-];
 
 const FILTER_TABS = ['All', 'New', 'In Progress', 'Due', 'Won'];
 
@@ -130,18 +78,37 @@ function ClockIcon({ size = 12, color = '#C66A4A' }: { size?: number; color?: st
 
 export default function LeadsScreen() {
   const insets = useSafeAreaInsets();
+  const leads = useCrmStore((s) => s.leads);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
   const [activeFilter, setActiveFilter] = useState('All');
   const [searchText, setSearchText] = useState('');
 
-  const filtered = LEADS.filter((l) => {
+  const stages = BUSINESS_NICHES[currentNicheId].stages;
+  const firstStageId = stages[0]?.id;
+  const lastStageId = stages[stages.length - 1]?.id;
+
+  const filtered = leads.filter((l) => {
+    const stageLabel = getStageLabel(currentNicheId, l.stageId);
+    const q = searchText.trim().toLowerCase();
     const matchesSearch =
-      !searchText ||
-      l.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      l.phone.includes(searchText);
-    const matchesFilter =
-      activeFilter === 'All' || l.stageFilter === activeFilter;
+      !q ||
+      l.name.toLowerCase().includes(q) ||
+      l.phone.includes(searchText) ||
+      stageLabel.toLowerCase().includes(q);
+    let matchesFilter = true;
+    if (activeFilter === 'New') {
+      matchesFilter = l.stageId === firstStageId;
+    } else if (activeFilter === 'Won') {
+      matchesFilter = l.stageId === lastStageId;
+    } else if (activeFilter === 'Due') {
+      matchesFilter = (l.followUpAt ?? '').toLowerCase().includes('today');
+    } else if (activeFilter === 'In Progress') {
+      matchesFilter = l.stageId !== firstStageId && l.stageId !== lastStageId;
+    }
     return matchesSearch && matchesFilter;
   });
+
+  const newCount = leads.filter((l) => l.stageId === firstStageId).length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -158,11 +125,11 @@ export default function LeadsScreen() {
         <View style={styles.header}>
           <View>
             <Text style={styles.title}>Leads</Text>
-            <Text style={styles.subtitle}>128 total · 14 new this week</Text>
+            <Text style={styles.subtitle}>{leads.length} total · {newCount} new</Text>
           </View>
           <TouchableOpacity
             style={styles.addBtn}
-            onPress={() => router.push('/(crm)/add-lead' as any)}
+            onPress={() => router.push('/(crm)/add-lead')}
             activeOpacity={0.85}
           >
             <Text style={styles.addBtnText}>+ Add</Text>
@@ -214,42 +181,52 @@ export default function LeadsScreen() {
         </View>
 
         {/* ── Lead List ── */}
-        {filtered.map((lead) => (
-          <TouchableOpacity
-            key={lead.id}
-            style={styles.leadCard}
-            activeOpacity={0.75}
-            onPress={() => router.push('/(crm)/lead-details' as any)}
-          >
-            <View style={[styles.avatar, { backgroundColor: lead.avatarBg }]}>
-              <Text style={styles.avatarText}>{lead.initials}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={styles.leadTopRow}>
-                <Text style={styles.leadName}>{lead.name}</Text>
-                <Text style={styles.leadAmount}>{lead.amount}</Text>
+        {filtered.map((lead) => {
+          const isToday = (lead.followUpAt ?? '').toLowerCase().includes('today');
+          const followupColor = isToday ? colors.accent : colors.textSecondary;
+          const stageLabel = getStageLabel(currentNicheId, lead.stageId);
+          return (
+            <TouchableOpacity
+              key={lead.id}
+              style={styles.leadCard}
+              activeOpacity={0.75}
+              onPress={() =>
+                router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
+              }
+            >
+              <View style={[styles.avatar, { backgroundColor: getAvatarBg(lead.id) }]}>
+                <Text style={styles.avatarText}>{getInitials(lead.name)}</Text>
               </View>
-              <Text style={styles.leadSub}>{lead.phone} · {lead.detail}</Text>
-              <View style={styles.leadMeta}>
-                <View style={styles.stagePill}>
-                  <Text style={styles.stagePillText}>{lead.stage}</Text>
+              <View style={{ flex: 1 }}>
+                <View style={styles.leadTopRow}>
+                  <Text style={styles.leadName}>{lead.name}</Text>
+                  <Text style={styles.leadAmount}>{lead.customFields.amount ?? '—'}</Text>
                 </View>
-                <View style={styles.metaItem}>
-                  <PersonIcon />
-                  <Text style={styles.metaText}>{lead.source}</Text>
-                </View>
-                {lead.followup ? (
-                  <View style={styles.metaItem}>
-                    <ClockIcon color={lead.followupColor} />
-                    <Text style={[styles.metaText, { color: lead.followupColor }]}>
-                      {lead.followup}
-                    </Text>
+                <Text style={styles.leadSub}>
+                  {lead.phone}
+                  {lead.customFields.detail ? ` · ${lead.customFields.detail}` : ''}
+                </Text>
+                <View style={styles.leadMeta}>
+                  <View style={styles.stagePill}>
+                    <Text style={styles.stagePillText}>{stageLabel}</Text>
                   </View>
-                ) : null}
+                  <View style={styles.metaItem}>
+                    <PersonIcon />
+                    <Text style={styles.metaText}>{formatLeadSource(lead.source)}</Text>
+                  </View>
+                  {lead.followUpAt ? (
+                    <View style={styles.metaItem}>
+                      <ClockIcon color={followupColor} />
+                      <Text style={[styles.metaText, { color: followupColor }]}>
+                        {lead.followUpAt}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
-            </View>
-          </TouchableOpacity>
-        ))}
+            </TouchableOpacity>
+          );
+        })}
 
         {/* ── No Results ── */}
         {filtered.length === 0 && searchText.length > 0 && (

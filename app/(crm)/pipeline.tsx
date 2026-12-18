@@ -3,7 +3,7 @@
 //  Stage column tabs, progress bar, lead cards with Move button
 // ─────────────────────────────────────────────────────────────
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -15,33 +15,10 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line, Rect } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import { BUSINESS_NICHES } from '../../src/types/niche';
+import { getInitials, getAvatarBg } from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
-
-const STAGES = [
-  { id: 'inquiry', label: 'Inquiry', short: 'Inquiry', count: 24, order: 1 },
-  { id: 'visit-scheduled', label: 'Visit Scheduled', short: 'Visit Sch.', count: 18, order: 2 },
-  { id: 'visit-done', label: 'Site Visit Done', short: 'Visit Done', count: 18, order: 3 },
-  { id: 'offer', label: 'Offer Stage', short: 'Offer', count: 9, order: 4 },
-  { id: 'negotiation', label: 'Negotiation', short: 'Negotiation', count: 5, order: 5 },
-  { id: 'closed', label: 'Closed', short: 'Closed', count: 2, order: 6 },
-];
-
-const LEADS_BY_STAGE: Record<string, Array<{
-  id: string; initials: string; name: string; detail: string;
-  amount: string; followup: string; avatarBg: string;
-}>> = {
-  'visit-done': [
-    { id: '1', initials: 'AM', name: 'Aarav Mehta', detail: '2BHK · Gachibowli', amount: '₹85L', followup: 'Today 4:30 PM', avatarBg: '#B8C5B2' },
-    { id: '2', initials: 'KM', name: 'Kabir Malhotra', detail: '3BHK · Kokapet', amount: '₹1.1 Cr', followup: 'Tomorrow 11 AM', avatarBg: colors.accent },
-    { id: '3', initials: 'SS', name: 'Sana Sheikh', detail: 'Villa · Adibatla', amount: '₹1.4 Cr', followup: 'Fri, 5 PM', avatarBg: '#B8C5B2' },
-  ],
-  inquiry: [
-    { id: '4', initials: 'FK', name: 'Fatima Khan', detail: 'Plot · Shadnagar', amount: '₹48L', followup: '', avatarBg: '#B8C5B2' },
-  ],
-  offer: [
-    { id: '5', initials: 'DS', name: 'Diya Sharma', detail: '3BHK · Madhapur', amount: '₹92L', followup: 'Today, 6 PM', avatarBg: colors.accent },
-  ],
-};
 
 function FilterIcon({ color = '#252A26' }: { color?: string }) {
   return (
@@ -91,11 +68,22 @@ function ClockIcon({ size = 12, color = '#C66A4A' }: { size?: number; color?: st
 
 export default function PipelineScreen() {
   const insets = useSafeAreaInsets();
-  const [activeStage, setActiveStage] = useState('visit-done');
+  const leads = useCrmStore((s) => s.leads);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
+  const activePipelineStageId = useCrmStore((s) => s.activePipelineStageId);
+  const setActivePipelineStage = useCrmStore((s) => s.setActivePipelineStage);
+  const moveLeadStage = useCrmStore((s) => s.moveLeadStage);
 
-  const stage = STAGES.find((s) => s.id === activeStage)!;
-  const stageLeads = LEADS_BY_STAGE[activeStage] ?? [];
-  const stageProgress = stage.order / STAGES.length;
+  const niche = BUSINESS_NICHES[currentNicheId];
+  const stages = niche.stages;
+  const activeStageIndex = Math.max(
+    0,
+    stages.findIndex((s) => s.id === activePipelineStageId)
+  );
+  const stage = stages[activeStageIndex];
+  const nextStage = stages[activeStageIndex + 1];
+  const stageLeads = leads.filter((l) => l.stageId === stage.id);
+  const stageProgress = stage.order / stages.length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -111,7 +99,7 @@ export default function PipelineScreen() {
         <View style={styles.header}>
           <View>
             <Text style={styles.title}>Pipeline</Text>
-            <Text style={styles.subtitle}>Real Estate · 6 stages</Text>
+            <Text style={styles.subtitle}>{niche.title} · {stages.length} stages</Text>
           </View>
           <TouchableOpacity style={styles.filterBtn} activeOpacity={0.75}>
             <FilterIcon color={colors.textPrimary} />
@@ -124,21 +112,22 @@ export default function PipelineScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.stageTabs}
         >
-          {STAGES.map((s) => {
-            const isActive = s.id === activeStage;
+          {stages.map((s) => {
+            const isActive = s.id === stage.id;
+            const count = leads.filter((l) => l.stageId === s.id).length;
             return (
               <TouchableOpacity
                 key={s.id}
                 style={[styles.stageTab, isActive && styles.stageTabActive]}
-                onPress={() => setActiveStage(s.id)}
+                onPress={() => setActivePipelineStage(s.id)}
                 activeOpacity={0.75}
               >
                 <Text style={[styles.stageTabLabel, isActive && styles.stageTabLabelActive]}>
-                  {s.short}
+                  {s.label}
                 </Text>
                 <View style={[styles.stageCountBadge, isActive && styles.stageCountBadgeActive]}>
                   <Text style={[styles.stageCountText, isActive && styles.stageCountTextActive]}>
-                    {s.count}
+                    {count}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -152,7 +141,7 @@ export default function PipelineScreen() {
             <View style={[styles.progressBar, { width: `${stageProgress * 100}%` }]} />
           </View>
           <Text style={styles.progressLabel}>
-            Stage {stage.order} of {STAGES.length} · {stage.label}
+            Stage {stage.order} of {stages.length} · {stage.label}
           </Text>
         </View>
 
@@ -167,28 +156,43 @@ export default function PipelineScreen() {
               key={lead.id}
               style={styles.leadCard}
               activeOpacity={0.75}
-              onPress={() => router.push('/(crm)/lead-details' as any)}
+              onPress={() =>
+                router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
+              }
             >
-              <View style={[styles.avatar, { backgroundColor: lead.avatarBg }]}>
-                <Text style={styles.avatarText}>{lead.initials}</Text>
+              <View style={[styles.avatar, { backgroundColor: getAvatarBg(lead.id) }]}>
+                <Text style={styles.avatarText}>{getInitials(lead.name)}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.leadTopRow}>
                   <Text style={styles.leadName}>{lead.name}</Text>
-                  <TouchableOpacity style={styles.moveBtn} activeOpacity={0.75}>
-                    <ArrowRightIcon color={colors.textPrimary} size={12} />
-                    <Text style={styles.moveBtnText}>Move</Text>
-                  </TouchableOpacity>
+                  {nextStage ? (
+                    <TouchableOpacity
+                      style={styles.moveBtn}
+                      activeOpacity={0.75}
+                      onPress={() => moveLeadStage(lead.id, nextStage.id)}
+                    >
+                      <ArrowRightIcon color={colors.textPrimary} size={12} />
+                      <Text style={styles.moveBtnText}>Move</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
-                <Text style={styles.leadDetail}>{lead.detail} · {lead.amount}</Text>
-                {lead.followup ? (
+                <Text style={styles.leadDetail}>
+                  {lead.customFields.detail ?? lead.phone}
+                  {lead.customFields.amount ? ` · ${lead.customFields.amount}` : ''}
+                </Text>
+                {lead.followUpAt ? (
                   <View style={styles.followupRow}>
                     <ClockIcon size={12} color={colors.accent} />
-                    <Text style={styles.followupText}>{lead.followup}</Text>
+                    <Text style={styles.followupText}>{lead.followUpAt}</Text>
                   </View>
                 ) : null}
               </View>
-              <TouchableOpacity onPress={() => router.push('/(crm)/lead-details' as any)}>
+              <TouchableOpacity
+                onPress={() =>
+                  router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
+                }
+              >
                 <ChevronRightIcon color={colors.textSecondary} size={16} />
               </TouchableOpacity>
             </TouchableOpacity>

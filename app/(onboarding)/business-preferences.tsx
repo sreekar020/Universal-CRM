@@ -7,7 +7,6 @@ import React from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   ScrollView,
 } from 'react-native';
@@ -61,17 +60,11 @@ export default function BusinessPreferencesScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Progress + Skip */}
+        {/* Progress */}
         <View style={styles.progressRow}>
           <View style={styles.progressWrap}>
             <SetupProgress currentStep={1} totalSteps={2} />
           </View>
-          <TouchableOpacity
-            onPress={() => router.replace('/(crm)/dashboard')}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Text style={styles.skipText}>Skip for now</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Heading */}
@@ -150,11 +143,6 @@ const styles = StyleSheet.create({
   },
   progressWrap: {
     flex: 1,
-  },
-  skipText: {
-    ...textStyles.caption,
-    color: colors.textSecondary,
-    fontWeight: '500',
   },
   heroSection: {
     gap: spacing[1],

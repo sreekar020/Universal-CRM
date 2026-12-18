@@ -14,7 +14,7 @@ import {
   Platform,
   Switch,
 } from 'react-native';
-import { router, Link } from 'expo-router';
+import { Link } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,7 +56,6 @@ export default function RegisterScreen() {
     try {
       const session = await authService.register(data);
       setSession(session);
-      router.replace('/(onboarding)/business-preferences');
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
     }

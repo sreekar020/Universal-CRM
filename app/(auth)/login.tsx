@@ -19,7 +19,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loginSchema, type LoginFormData } from '../../src/schemas';
 import { authService } from '../../src/services/auth/authService';
+import { workspaceService } from '../../src/services/workspace/workspaceService';
 import { useAppStore } from '../../src/store/appStore';
+import { useCrmStore } from '../../src/store/crmStore';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
 import { BrandHeader } from '../../src/components/ui/BrandHeader';
 import { FormInput } from '../../src/components/ui/FormInput';
@@ -28,19 +30,15 @@ import { PrimaryButton, SecondaryButton } from '../../src/components/ui/Button';
 import { Divider, InlineError } from '../../src/components/ui/OnboardingWidgets';
 import { GoogleIcon, ChevronRightIcon } from '../../src/components/ui/Icons';
 
-// Demo credentials shown during development
-const DEMO_EMAIL = 'sreekar@urbannest.in';
-const DEMO_PASSWORD = 'Demo@1234';
-
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const loginUser = useAppStore((s) => s.loginUser);
+  const setSession = useAppStore((s) => s.setSession);
+  const loginWithWorkspace = useAppStore((s) => s.loginWithWorkspace);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
     control,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -52,16 +50,16 @@ export default function LoginScreen() {
     setServerError(null);
     try {
       const session = await authService.login(data);
-      // loginUser sets authState → 'ready', root layout redirects to dashboard
-      loginUser(session);
+      const workspace = await workspaceService.getWorkspaceByOwner(session.user.id);
+      if (workspace) {
+        useCrmStore.getState().setCurrentNiche(workspace.nicheId);
+        loginWithWorkspace(session, workspace);
+      } else {
+        setSession(session);
+      }
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Login failed. Please try again.');
     }
-  };
-
-  const fillDemoCredentials = () => {
-    setValue('identifier', DEMO_EMAIL, { shouldValidate: false });
-    setValue('password', DEMO_PASSWORD, { shouldValidate: false });
   };
 
   const handleGoogleSignIn = () => {
@@ -92,9 +90,7 @@ export default function LoginScreen() {
             <Text style={styles.workspaceAvatarText}>SR</Text>
           </View>
           <View style={styles.workspaceInfo}>
-            <Text style={styles.workspaceName}>
-              {'UrbanNest Realty'}
-            </Text>
+            <Text style={styles.workspaceName}>UnivCRM</Text>
             <Text style={styles.workspaceLastLogin}>Last login · Yesterday, 6:12 PM</Text>
           </View>
           <ChevronRightIcon size={16} color={colors.textSecondary} />
@@ -115,7 +111,7 @@ export default function LoginScreen() {
               render={({ field: { onChange, onBlur, value } }) => (
                 <FormInput
                   label="Email or Phone Number"
-                  placeholder="sreekar@urbannest.in"
+                  placeholder="you@company.com"
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -179,13 +175,6 @@ export default function LoginScreen() {
             leftIcon={<GoogleIcon size={18} />}
           />
         </View>
-
-        {/* Dev-only demo shortcut */}
-        <TouchableOpacity style={styles.demoBtn} onPress={fillDemoCredentials}>
-          <Text style={styles.demoBtnText}>
-            DEV · Fill demo credentials ({DEMO_EMAIL})
-          </Text>
-        </TouchableOpacity>
 
         {/* Footer */}
         <View style={styles.footer}>
@@ -277,16 +266,6 @@ const styles = StyleSheet.create({
     ...textStyles.caption,
     color: colors.textError,
     fontWeight: '600',
-  },
-  demoBtn: {
-    alignSelf: 'center',
-    paddingVertical: spacing[1],
-    marginBottom: spacing[2],
-  },
-  demoBtnText: {
-    ...textStyles.caption,
-    color: colors.textSecondary,
-    fontStyle: 'italic',
   },
   footer: {
     flexDirection: 'row',

@@ -11,10 +11,17 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import {
+  CONTACT_META,
+  getInitials,
+  getAvatarBg,
+  getStageLabel,
+} from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
 
 function ArrowLeftIcon({ color = '#fff', size = 20 }: { color?: string; size?: number }) {
@@ -62,6 +69,44 @@ function MailIcon({ size = 22, color = '#252A26' }: { size?: number; color?: str
 
 export default function ContactDetailsScreen() {
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const contactId = Array.isArray(id) ? id[0] : id;
+  const contacts = useCrmStore((s) => s.contacts);
+  const leads = useCrmStore((s) => s.leads);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
+
+  const contact = contacts.find((c) => c.id === contactId);
+
+  if (!contact) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <View
+          style={{
+            flex: 1,
+            paddingTop: insets.top + 12,
+            paddingHorizontal: layout.screenPaddingH,
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <Text style={styles.infoValue}>Contact not found</Text>
+          <TouchableOpacity
+            style={styles.hotBadge}
+            onPress={() => router.back()}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.hotBadgeText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+        <TabBar />
+      </View>
+    );
+  }
+
+  const meta = CONTACT_META[contact.id];
+  const relatedLeads = leads.filter((l) => contact.leadIds.includes(l.id));
+  const subtitle = [meta?.role, meta?.location].filter(Boolean).join(' · ') || contact.phone;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -85,12 +130,12 @@ export default function ContactDetailsScreen() {
           </View>
 
           {/* Avatar */}
-          <View style={[styles.bigAvatar, { backgroundColor: colors.accent }]}>
-            <Text style={styles.bigAvatarText}>DS</Text>
+          <View style={[styles.bigAvatar, { backgroundColor: getAvatarBg(contact.id) }]}>
+            <Text style={styles.bigAvatarText}>{getInitials(contact.name)}</Text>
           </View>
 
-          <Text style={styles.contactName}>Diya Sharma</Text>
-          <Text style={styles.contactSub}>Buyer · Madhapur, Hyderabad</Text>
+          <Text style={styles.contactName}>{contact.name}</Text>
+          <Text style={styles.contactSub}>{subtitle}</Text>
 
           {/* Action Buttons */}
           <View style={styles.actionRow}>
@@ -113,19 +158,19 @@ export default function ContactDetailsScreen() {
             <View style={styles.infoGrid}>
               <View style={styles.infoCell}>
                 <Text style={styles.infoLabel}>Phone</Text>
-                <Text style={styles.infoValue}>+91 99870 44556</Text>
+                <Text style={styles.infoValue}>{contact.phone}</Text>
               </View>
               <View style={styles.infoCell}>
                 <Text style={styles.infoLabel}>Email</Text>
-                <Text style={styles.infoValue}>diya.s@gmail.com</Text>
+                <Text style={styles.infoValue}>{contact.email ?? '—'}</Text>
               </View>
               <View style={styles.infoCell}>
                 <Text style={styles.infoLabel}>Company</Text>
-                <Text style={styles.infoValue}>—</Text>
+                <Text style={styles.infoValue}>{contact.company ?? '—'}</Text>
               </View>
               <View style={styles.infoCell}>
                 <Text style={styles.infoLabel}>Birthday</Text>
-                <Text style={styles.infoValue}>4 Mar</Text>
+                <Text style={styles.infoValue}>{meta?.birthday ?? '—'}</Text>
               </View>
             </View>
           </View>
@@ -133,35 +178,49 @@ export default function ContactDetailsScreen() {
           {/* Notes */}
           <View style={styles.notesCard}>
             <Text style={styles.notesTitle}>NOTES</Text>
-            <Text style={styles.notesText}>
-              Prefers high-floor, east-facing units. Loan pre-approved for ₹95L. Husband joins site visits on weekends.
-            </Text>
+            <Text style={styles.notesText}>{meta?.notes ?? '—'}</Text>
           </View>
 
           {/* Related Leads */}
           <View style={styles.relatedCard}>
             <View style={styles.relatedHeader}>
               <Text style={styles.relatedTitle}>RELATED LEADS</Text>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => router.replace('/(crm)/leads')}>
                 <Text style={styles.viewLink}>View</Text>
               </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={styles.leadItem}
-              activeOpacity={0.75}
-              onPress={() => router.push('/(crm)/lead-details' as any)}
-            >
-              <View style={[styles.miniAvatar, { backgroundColor: '#B8C5B2' }]}>
-                <Text style={styles.miniAvatarText}>DS</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.leadName}>3BHK, Madhapur</Text>
-                <Text style={styles.leadSub}>Offer stage · ₹92L</Text>
-              </View>
-              <View style={styles.hotBadge}>
-                <Text style={styles.hotBadgeText}>Hot</Text>
-              </View>
-            </TouchableOpacity>
+            {relatedLeads.length === 0 ? (
+              <Text style={styles.leadSub}>No linked leads yet</Text>
+            ) : (
+              relatedLeads.map((lead) => (
+                <TouchableOpacity
+                  key={lead.id}
+                  style={styles.leadItem}
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    router.push({ pathname: '/(crm)/lead-details', params: { id: lead.id } })
+                  }
+                >
+                  <View style={[styles.miniAvatar, { backgroundColor: getAvatarBg(lead.id) }]}>
+                    <Text style={styles.miniAvatarText}>{getInitials(lead.name)}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.leadName}>
+                      {lead.customFields.detail ?? lead.name}
+                    </Text>
+                    <Text style={styles.leadSub}>
+                      {getStageLabel(currentNicheId, lead.stageId)}
+                      {lead.customFields.amount ? ` · ${lead.customFields.amount}` : ''}
+                    </Text>
+                  </View>
+                  {lead.customFields.tags?.includes('Hot') ? (
+                    <View style={styles.hotBadge}>
+                      <Text style={styles.hotBadgeText}>Hot</Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              ))
+            )}
           </View>
         </View>
       </ScrollView>

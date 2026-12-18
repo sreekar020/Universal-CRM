@@ -11,8 +11,9 @@ import {
   TouchableOpacity,
   Switch,
   StyleSheet,
+  Alert,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line, Rect } from 'react-native-svg';
 import { colors, textStyles, layout, radius } from '../../src/theme';
@@ -112,11 +113,18 @@ function LogOutIcon({ size = 18, color = colors.error }: { size?: number; color?
   );
 }
 
-const MENU_ITEMS = [
-  { icon: (c: string) => <PeopleIcon color={c} />, label: 'Contacts', meta: '86 people', route: '/(crm)/contacts' },
-  { icon: (c: string) => <DocIcon color={c} />, label: 'Quotes & Invoices', meta: '₹4.8L receivable', route: '/(crm)/quotes' },
+interface MenuItem {
+  icon: (c: string) => React.ReactNode;
+  label: string;
+  meta: string;
+  route: Href | null;
+}
+
+const MENU_ITEMS: MenuItem[] = [
+  { icon: (c: string) => <PeopleIcon color={c} />, label: 'Contacts', meta: '6 people', route: '/(crm)/contacts' },
+  { icon: (c: string) => <DocIcon color={c} />, label: 'Quotes & Invoices', meta: '3 documents', route: '/(crm)/quotes' },
   { icon: (c: string) => <ShieldIcon color={c} />, label: 'Team', meta: '5 members', route: '/(crm)/team' },
-  { icon: (c: string) => <BellIcon color={c} />, label: 'Notifications', meta: '3 unread', route: '/(crm)/notifications' },
+  { icon: (c: string) => <BellIcon color={c} />, label: 'Notifications', meta: '2 unread', route: '/(crm)/notifications' },
   { icon: (c: string) => <PipelineIcon color={c} />, label: 'Pipeline stages', meta: '6 stages', route: '/(crm)/pipeline' },
   { icon: (c: string) => <GlobeIcon color={c} />, label: 'Language', meta: 'English', route: null },
   { icon: (c: string) => <HelpIcon color={c} />, label: 'Help & Support', meta: 'Chat with us', route: null },
@@ -139,8 +147,8 @@ export default function SettingsScreen() {
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'SR';
-  const workspaceName = workspace?.name || 'UrbanNest Realty';
-  const nicheName = niche ? niche.replace('-', ' ') : 'Real Estate';
+  const workspaceName = workspace?.name ?? '—';
+  const nicheName = niche ? niche.replace('-', ' ') : '—';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -199,7 +207,13 @@ export default function SettingsScreen() {
                 i < MENU_ITEMS.length - 1 && styles.menuItemBorder,
               ]}
               activeOpacity={0.75}
-              onPress={() => item.route && router.push(item.route as any)}
+              onPress={() => {
+                if (item.route) {
+                  router.push(item.route);
+                } else {
+                  Alert.alert(item.label, 'Coming soon');
+                }
+              }}
             >
               <View style={styles.menuIconWrap}>
                 {item.icon(colors.textSecondary)}

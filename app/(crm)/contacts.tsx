@@ -17,6 +17,8 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Line, Polyline } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import { CONTACT_META, getInitials, getAvatarBg } from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
 
 function ArrowLeftIcon({ color = '#252A26', size = 20 }: { color?: string; size?: number }) {
@@ -27,23 +29,6 @@ function ArrowLeftIcon({ color = '#252A26', size = 20 }: { color?: string; size?
     </Svg>
   );
 }
-
-const CONTACTS_DATA = [
-  {
-    section: 'A',
-    data: [
-      { id: '1', initials: 'AM', name: 'Aarav Mehta', role: 'Buyer', detail: 'Site Visit Done', avatarBg: '#B8C5B2' },
-      { id: '2', initials: 'AR', name: 'Ananya Rao', role: 'Seller', detail: 'Kondapur Villa', avatarBg: '#B8C5B2' },
-    ],
-  },
-  {
-    section: 'D',
-    data: [
-      { id: '3', initials: 'DS', name: 'Diya Sharma', role: 'Buyer', detail: 'Offer Stage', avatarBg: colors.accent },
-      { id: '4', initials: 'DV', name: 'Deepak Verma', role: 'Channel Partner', detail: '', avatarBg: '#B8C5B2' },
-    ],
-  },
-];
 
 function SearchIcon({ color = '#77786F' }: { color?: string }) {
   return (
@@ -73,21 +58,47 @@ function PlusIcon({ color = '#fff', size = 20 }: { color?: string; size?: number
 
 export default function ContactsScreen() {
   const insets = useSafeAreaInsets();
+  const contacts = useCrmStore((s) => s.contacts);
   const [search, setSearch] = useState('');
 
   const filteredSections = React.useMemo(() => {
-    if (!search.trim()) return CONTACTS_DATA;
-    const q = search.toLowerCase();
-    return CONTACTS_DATA.map((section) => ({
-      ...section,
-      data: section.data.filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.role.toLowerCase().includes(q) ||
-          c.detail.toLowerCase().includes(q)
-      ),
-    })).filter((section) => section.data.length > 0);
-  }, [search]);
+    const q = search.trim().toLowerCase();
+    const matching = contacts
+      .map((c) => {
+        const meta = CONTACT_META[c.id];
+        return {
+          id: c.id,
+          name: c.name,
+          role: meta?.role ?? 'Contact',
+          detail: meta?.detail ?? '',
+          initials: getInitials(c.name),
+          avatarBg: getAvatarBg(c.id),
+        };
+      })
+      .filter((c) =>
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        c.role.toLowerCase().includes(q) ||
+        c.detail.toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const groups = new Map<string, typeof matching>();
+    for (const item of matching) {
+      const letter = item.name.charAt(0).toUpperCase() || '#';
+      const existing = groups.get(letter);
+      if (existing) {
+        existing.push(item);
+      } else {
+        groups.set(letter, [item]);
+      }
+    }
+
+    return Array.from(groups.entries()).map(([section, data]) => ({
+      section,
+      data,
+    }));
+  }, [contacts, search]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -104,7 +115,7 @@ export default function ContactsScreen() {
             </TouchableOpacity>
             <View>
               <Text style={styles.title}>Contacts</Text>
-              <Text style={styles.subtitle}>86 people · 4 companies</Text>
+              <Text style={styles.subtitle}>{contacts.length} people</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.addBtn} activeOpacity={0.85}>
@@ -149,7 +160,9 @@ export default function ContactsScreen() {
               <TouchableOpacity
                 style={styles.contactItemBody}
                 activeOpacity={0.75}
-                onPress={() => router.push('/(crm)/contact-details' as any)}
+                onPress={() =>
+                  router.push({ pathname: '/(crm)/contact-details', params: { id: item.id } })
+                }
               >
                 <View style={[styles.avatar, { backgroundColor: item.avatarBg }]}>
                   <Text style={styles.avatarText}>{item.initials}</Text>

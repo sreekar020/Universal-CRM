@@ -15,39 +15,11 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Polyline } from 'react-native-svg';
 import { colors, textStyles, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import { DOCUMENT_META, formatINR, getDocumentTotal } from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
 
 const FILTER_TABS = ['All', 'Draft', 'Sent', 'Paid'];
-
-const DOCUMENTS = [
-  {
-    id: '1',
-    ref: 'QT-2041',
-    client: 'Diya Sharma',
-    desc: 'Token advance · 3BHK Madhapur',
-    amount: '₹1,00,000',
-    status: 'Sent',
-    statusFilter: 'Sent',
-  },
-  {
-    id: '2',
-    ref: 'INV-1893',
-    client: 'Rohan Iyer',
-    desc: 'Brokerage invoice · Villa',
-    amount: '₹1,60,000',
-    status: 'Paid',
-    statusFilter: 'Paid',
-  },
-  {
-    id: '3',
-    ref: 'QT-2040',
-    client: 'Sana Sheikh',
-    desc: 'Booking quote · Adibatla Villa',
-    amount: '₹1,40,000',
-    status: 'Draft',
-    statusFilter: 'Draft',
-  },
-];
 
 const STATUS_STYLES: Record<string, { bg: string; text: string }> = {
   Sent: { bg: colors.bgMuted, text: colors.textSecondary },
@@ -75,10 +47,14 @@ function ArrowRightIcon({ color = '#252A26', size = 14 }: { color?: string; size
 
 export default function QuotesScreen() {
   const insets = useSafeAreaInsets();
+  const documents = useCrmStore((s) => s.documents);
+  const contacts = useCrmStore((s) => s.contacts);
   const [activeFilter, setActiveFilter] = useState('Sent');
 
-  const filtered = DOCUMENTS.filter(
-    (d) => activeFilter === 'All' || d.statusFilter === activeFilter
+  const filtered = documents.filter(
+    (d) =>
+      activeFilter === 'All' ||
+      d.status.toLowerCase() === activeFilter.toLowerCase()
   );
 
   return (
@@ -133,26 +109,34 @@ export default function QuotesScreen() {
 
         {/* ── Document List ── */}
         {filtered.map((doc) => {
-          const ss = STATUS_STYLES[doc.status] ?? STATUS_STYLES.Draft;
+          const statusLabel = doc.status.charAt(0).toUpperCase() + doc.status.slice(1);
+          const ss = STATUS_STYLES[statusLabel] ?? STATUS_STYLES.Draft;
+          const client = contacts.find((c) => c.id === doc.contactId)?.name ?? '—';
+          const meta = DOCUMENT_META[doc.id];
+          const refLabel = meta?.ref ?? `${doc.type === 'quote' ? 'QT' : 'INV'}-${doc.id}`;
           return (
             <TouchableOpacity
               key={doc.id}
               style={styles.docCard}
               activeOpacity={0.75}
-              onPress={() => router.push('/(crm)/document-preview' as any)}
+              onPress={() =>
+                router.push({ pathname: '/(crm)/document-preview', params: { id: doc.id } })
+              }
             >
               <View style={styles.docTopRow}>
-                <Text style={styles.docRef}>{doc.ref} · {doc.client}</Text>
+                <Text style={styles.docRef}>{refLabel} · {client}</Text>
                 <View style={[styles.statusBadge, { backgroundColor: ss.bg }]}>
-                  <Text style={[styles.statusText, { color: ss.text }]}>{doc.status}</Text>
+                  <Text style={[styles.statusText, { color: ss.text }]}>{statusLabel}</Text>
                 </View>
               </View>
-              <Text style={styles.docDesc}>{doc.desc}</Text>
+              <Text style={styles.docDesc}>{meta?.summary ?? doc.notes ?? '—'}</Text>
               <View style={styles.docBottomRow}>
-                <Text style={styles.docAmount}>{doc.amount}</Text>
+                <Text style={styles.docAmount}>{formatINR(getDocumentTotal(doc))}</Text>
                 <TouchableOpacity
                   style={styles.previewBtn}
-                  onPress={() => router.push('/(crm)/document-preview' as any)}
+                  onPress={() =>
+                    router.push({ pathname: '/(crm)/document-preview', params: { id: doc.id } })
+                  }
                   activeOpacity={0.75}
                 >
                   <Text style={styles.previewBtnText}>Preview</Text>

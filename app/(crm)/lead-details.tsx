@@ -10,11 +10,15 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Alert,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle, Polyline, Line, Rect } from 'react-native-svg';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { useCrmStore } from '../../src/store/crmStore';
+import { BUSINESS_NICHES } from '../../src/types/niche';
+import { formatLeadSource, getStageLabel } from '../../src/data/mock';
 import TabBar from '../../src/components/ui/TabBar';
 
 function ArrowLeftIcon({ color = '#252A26', size = 20 }: { color?: string; size?: number }) {
@@ -83,13 +87,6 @@ function AlarmIcon({ size = 20, color = '#fff' }: { size?: number; color?: strin
   );
 }
 
-const TIMELINE = [
-  { icon: 'alarm', title: 'Follow-up scheduled', desc: 'Call to discuss loan pre-approval · Today, 4:30 PM' },
-  { icon: 'arrow', title: 'Stage changed', desc: 'Visit Scheduled   Visit Done · Yesterday' },
-  { icon: 'phone', title: 'Call logged', desc: '12-min site visit walkthrough · Yesterday' },
-  { icon: 'star', title: 'Lead created', desc: 'Via WhatsApp ad · 12 Oct' },
-];
-
 function TimelineIcon({ type }: { type: string }) {
   const bg = type === 'alarm' ? colors.accent : colors.bgMuted;
   const c = type === 'alarm' ? colors.textInverse : colors.textSecondary;
@@ -119,6 +116,79 @@ function TimelineIcon({ type }: { type: string }) {
 
 export default function LeadDetailsScreen() {
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const leadId = Array.isArray(id) ? id[0] : id;
+  const leads = useCrmStore((s) => s.leads);
+  const currentNicheId = useCrmStore((s) => s.currentNicheId);
+  const moveLeadStage = useCrmStore((s) => s.moveLeadStage);
+
+  const lead = leads.find((l) => l.id === leadId);
+
+  if (!lead) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <View
+          style={{
+            flex: 1,
+            paddingTop: insets.top + 12,
+            paddingHorizontal: layout.screenPaddingH,
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <Text style={styles.cardTitle}>Lead not found</Text>
+          <TouchableOpacity
+            style={styles.addNoteBtn}
+            onPress={() => router.back()}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.addNoteBtnText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+        <TabBar />
+      </View>
+    );
+  }
+
+  const stageLabel = getStageLabel(currentNicheId, lead.stageId);
+  const stages = BUSINESS_NICHES[currentNicheId].stages;
+  const sourceText = lead.assigneeId
+    ? `${formatLeadSource(lead.source)} · Assigned to ${lead.assigneeId}`
+    : formatLeadSource(lead.source);
+  const createdText = [
+    lead.customFields.createdLabel ?? new Date(lead.createdAt).toLocaleDateString(),
+    lead.customFields.budgetRange ? `Budget ${lead.customFields.budgetRange}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const timelineItems = [
+    ...(lead.followUpAt
+      ? [{ icon: 'alarm', title: 'Follow-up scheduled', desc: lead.followUpAt }]
+      : []),
+    { icon: 'arrow', title: 'Current stage', desc: stageLabel },
+    ...(lead.notes ? [{ icon: 'phone', title: 'Notes', desc: lead.notes }] : []),
+    {
+      icon: 'star',
+      title: 'Lead created',
+      desc: `Via ${formatLeadSource(lead.source)} · ${lead.customFields.createdLabel ?? new Date(lead.createdAt).toLocaleDateString()}`,
+    },
+  ];
+
+  const handleChangeStage = () => {
+    Alert.alert(
+      'Change stage',
+      'Select a stage for this lead',
+      [
+        ...stages.map((stage) => ({
+          text: stage.id === lead.stageId ? `${stage.label} (current)` : stage.label,
+          onPress: () => moveLeadStage(lead.id, stage.id),
+        })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ]
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -136,9 +206,9 @@ export default function LeadDetailsScreen() {
             <ArrowLeftIcon />
           </TouchableOpacity>
           <View style={{ alignItems: 'center', flex: 1 }}>
-            <Text style={styles.headerName}>Aarav Mehta</Text>
+            <Text style={styles.headerName}>{lead.name}</Text>
             <View style={styles.stagePill}>
-              <Text style={styles.stagePillText}>Site Visit Done</Text>
+              <Text style={styles.stagePillText}>{stageLabel}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.iconBtn}>
@@ -168,28 +238,32 @@ export default function LeadDetailsScreen() {
         </View>
 
         {/* ── Follow-up Banner ── */}
-        <View style={styles.followupBanner}>
-          <View style={styles.followupLeft}>
-            <AlarmIcon size={18} color={colors.textInverse} />
-            <View>
-              <Text style={styles.followupTitle}>Follow-up today at 4:30 PM</Text>
-              <Text style={styles.followupSub}>Site visit recap call · Don't miss</Text>
+        {lead.followUpAt ? (
+          <View style={styles.followupBanner}>
+            <View style={styles.followupLeft}>
+              <AlarmIcon size={18} color={colors.textInverse} />
+              <View>
+                <Text style={styles.followupTitle}>Follow-up · {lead.followUpAt}</Text>
+                <Text style={styles.followupSub}>
+                  {lead.customFields.detail ?? lead.notes ?? 'Scheduled follow-up'}
+                </Text>
+              </View>
             </View>
+            <TouchableOpacity style={styles.snoozeBtn}>
+              <Text style={styles.snoozeBtnText}>Snooze</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity style={styles.snoozeBtn}>
-            <Text style={styles.snoozeBtnText}>Snooze</Text>
-          </TouchableOpacity>
-        </View>
+        ) : null}
 
         {/* ── Lead Information ── */}
         <View style={styles.infoCard}>
           <Text style={styles.cardTitle}>Lead information</Text>
           <View style={styles.infoGrid}>
             {[
-              { label: 'Phone', value: '+91 98200 12345' },
-              { label: 'Email', value: 'aarav.m@gmail.com' },
-              { label: 'Source', value: 'WhatsApp · Assigned to Priya' },
-              { label: 'Created', value: '12 Oct 2026 · Budget ₹80–90L' },
+              { label: 'Phone', value: lead.phone },
+              { label: 'Email', value: lead.email ?? '—' },
+              { label: 'Source', value: sourceText },
+              { label: 'Created', value: createdText },
             ].map((row) => (
               <View key={row.label} style={styles.infoRow}>
                 <Text style={styles.infoLabel}>{row.label}</Text>
@@ -199,10 +273,10 @@ export default function LeadDetailsScreen() {
           </View>
           <View style={styles.nicheGrid}>
             {[
-              { label: 'Preferred Area', value: 'Gachibowli' },
-              { label: 'Property Type', value: '2BHK Apartment' },
-              { label: 'Site Visit', value: '13 Oct · 11 AM' },
-              { label: 'Budget', value: '₹85L' },
+              { label: 'Preferred Area', value: lead.customFields.preferredArea ?? '—' },
+              { label: 'Property Type', value: lead.customFields.propertyType ?? '—' },
+              { label: 'Site Visit', value: lead.customFields.siteVisit ?? '—' },
+              { label: 'Budget', value: lead.customFields.amount ?? '—' },
             ].map((f) => (
               <View key={f.label} style={styles.nicheField}>
                 <Text style={styles.nicheFieldLabel}>{f.label}</Text>
@@ -215,11 +289,11 @@ export default function LeadDetailsScreen() {
         {/* ── Activity Timeline ── */}
         <Text style={styles.sectionTitle}>Activity timeline</Text>
         <View style={styles.timeline}>
-          {TIMELINE.map((item, i) => (
-            <View key={i} style={styles.timelineItem}>
+          {timelineItems.map((item, i) => (
+            <View key={`${item.title}-${i}`} style={styles.timelineItem}>
               <View style={styles.timelineLeft}>
                 <TimelineIcon type={item.icon} />
-                {i < TIMELINE.length - 1 && <View style={styles.timelineLine} />}
+                {i < timelineItems.length - 1 && <View style={styles.timelineLine} />}
               </View>
               <View style={styles.timelineContent}>
                 <Text style={styles.timelineTitle}>{item.title}</Text>
@@ -232,7 +306,11 @@ export default function LeadDetailsScreen() {
 
       {/* ── Bottom Actions ── */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <TouchableOpacity style={styles.changeStageBtnDark} activeOpacity={0.85}>
+        <TouchableOpacity
+          style={styles.changeStageBtnDark}
+          activeOpacity={0.85}
+          onPress={handleChangeStage}
+        >
           <Text style={styles.changeStageBtnDarkText}>Change Stage</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.addNoteBtn} activeOpacity={0.85}>

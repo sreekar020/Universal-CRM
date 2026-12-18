@@ -10,6 +10,7 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,14 +76,22 @@ export default function TeamScreen() {
             <Text style={styles.title}>Team</Text>
             <Text style={styles.subtitle}>5 members · 3 roles</Text>
           </View>
-          <TouchableOpacity style={styles.inviteBtn} activeOpacity={0.85}>
+          <TouchableOpacity
+            style={styles.inviteBtn}
+            activeOpacity={0.85}
+            onPress={() => Alert.alert('Invite member', 'Coming soon')}
+          >
             <PlusIcon />
             <Text style={styles.inviteBtnText}>Invite</Text>
           </TouchableOpacity>
         </View>
 
         {/* ── WhatsApp Invite Banner ── */}
-        <TouchableOpacity style={styles.whatsappBanner} activeOpacity={0.85}>
+        <TouchableOpacity
+          style={styles.whatsappBanner}
+          activeOpacity={0.85}
+          onPress={() => Alert.alert('Invite by WhatsApp', 'Coming soon')}
+        >
           <View style={styles.whatsappIconWrap}>
             <PlusIcon color={colors.textInverse} size={18} />
           </View>

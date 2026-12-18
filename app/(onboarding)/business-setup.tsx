@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { businessSetupSchema, type BusinessSetupFormData } from '../../src/schemas';
 import { workspaceService } from '../../src/services/workspace/workspaceService';
 import { useAppStore, selectSelectedNiche, selectUser } from '../../src/store/appStore';
+import { useCrmStore } from '../../src/store/crmStore';
 import { BUSINESS_NICHES, getPipelineSummary } from '../../src/types/niche';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
 import { SetupProgress } from '../../src/components/ui/OnboardingWidgets';
@@ -74,8 +75,8 @@ export default function BusinessSetupScreen() {
     setServerError(null);
     try {
       const workspace = await workspaceService.createWorkspace(user.id, selectedNiche, data);
+      useCrmStore.getState().setCurrentNiche(workspace.nicheId);
       completeOnboarding(workspace);
-      router.replace('/(crm)/dashboard');
     } catch {
       setServerError('Failed to create workspace. Please try again.');
     }
