@@ -6,7 +6,6 @@ import type { BusinessNicheId } from './niche';
 
 // ── Auth ──────────────────────────────────────────────────────
 
-export type AppAuthState = 'unauthenticated' | 'onboarding' | 'ready';
 
 export interface User {
   id: string;
@@ -17,11 +16,7 @@ export interface User {
   createdAt: string;
 }
 
-export interface AuthSession {
-  user: User;
-  token: string;
-  expiresAt: string;
-}
+
 
 // ── Workspace ─────────────────────────────────────────────────
 

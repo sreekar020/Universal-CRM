@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import React from 'react';
-import Svg, { Path, Circle, Rect, Line, Polyline, G } from 'react-native-svg';
+import Svg, { Path, Circle, Rect, Line, Polyline } from 'react-native-svg';
 
 interface IconProps {
   size?: number;

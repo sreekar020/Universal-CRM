@@ -56,7 +56,9 @@
 | `audit_logs` (read) | — | — | — | Yes |
 | `audit_logs` (insert / update / delete by client) | — | — | — | — |
 
-*\*Final active owner cannot be demoted, deactivated, or deleted (`guard_workspace_member_integrity`).*
+*\*Final active owner cannot be demoted, deactivated, or deleted, even under concurrent transactions (`guard_workspace_member_integrity` acquires `pg_advisory_xact_lock` per workspace).*
+
+> **Soft-delete note:** On `leads`, `UPDATE` policy permits owners to set `deleted_at = now()`, while `SELECT` hides soft-deleted rows (`deleted_at IS NULL`). Callers and closers are blocked by `guard_lead_integrity()`. Clients performing soft delete should use minimal return representation (`Prefer: return=minimal`).
 
 ---
 

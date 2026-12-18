@@ -90,5 +90,5 @@ Every tenant-owned parent table defines `UNIQUE (workspace_id, id)` (or `UNIQUE 
 | `idx_audit_logs_ws_created` | `audit_logs` | `(workspace_id, created_at DESC)` | Owner audit timeline |
 | `idx_audit_logs_ws_entity` | `audit_logs` | `(workspace_id, entity_type, entity_id)` | Per-record audit trail |
 
-*Redundant indexes are avoided where UNIQUE constraints (`workspace_members`, `pipeline_stages`, `custom_field_definitions`, `tags`, `document_sequences`, active `team_invitations`, `documents.document_number`) already provide backing B-tree indexes.*
+*28 custom `idx_*` indexes plus 2 partial unique indexes (`uq_team_invitations_active`, `uq_documents_ws_number`) = 30 explicit index objects. Redundant indexes are avoided where UNIQUE constraints (`workspace_members`, `pipeline_stages`, `custom_field_definitions`, `tags`, `document_sequences`) already provide backing B-tree indexes.*
 

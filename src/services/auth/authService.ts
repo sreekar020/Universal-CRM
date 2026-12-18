@@ -1,126 +1,158 @@
-// ─────────────────────────────────────────────────────────────
-//  Universal CRM — Mock Authentication Service
-//  Replace internals with real API calls when backend is ready.
-//  The interface contract must not change.
-// ─────────────────────────────────────────────────────────────
+import { supabase, storage } from '../../lib/supabase';
+import { getSupabaseEnv } from '../../lib/env';
+import type { LoginFormData, RegisterFormData } from '../../schemas';
 
-import type { User, AuthSession } from '../../types';
-import type { RegisterFormData, LoginFormData } from '../../schemas';
+const auth = supabase.auth;
+const verify = 'universal-crm://auth/callback';
+const reset = 'universal-crm://auth/reset-password';
+// Hosted Supabase requires a custom mailer or a paid plan to install the OTP template.
+// The local stack already serves the template from supabase/templates/recovery.html.
+export const useRecoveryCode = process.env.EXPO_PUBLIC_RECOVERY_MODE === 'otp' ||
+  getSupabaseEnv().url.startsWith('http://');
+export const recoveryCodePattern = /^[0-9]{8}$/;
+const invalidCode = 'This code is incorrect or expired. Try the latest code or request a new one.';
+const invalid = 'Link invalid, expired or already used. Sign in or request another link on this device.';
+const messages: Record<string,string> = {
+  invalid_credentials: 'Incorrect email or password.',
+  registration_incomplete: 'Unable to create an account. Try signing in or resetting your password.',
+  email_not_confirmed: 'Check your email to verify your account first.',
+  weak_password: 'Choose a stronger password.',
+  same_password: 'Choose a different password.',
+  email_address_invalid: 'Enter a valid email address.',
+  bad_code_verifier: invalid,
+  validation_failed: 'Check the entered details and try again.',
+  refresh_token_not_found: 'Session expired. Sign in again.',
+  session_expired: 'Session expired. Sign in again.',
+  session_not_found: 'Session expired. Please sign in again.',
+  otp_expired: invalidCode,
+  invalid_recovery_code: invalidCode,
+  flow_state_expired: invalid,
+  flow_state_not_found: invalid,
+  pkce_code_verifier_not_found: invalid,
+};
 
-// ── Mock data store ───────────────────────────────────────────
-
-const MOCK_USERS: Array<User & { passwordHash: string }> = [
-  {
-    id: 'usr_001',
-    fullName: 'Sreekar Reddy',
-    email: 'sreekar@urbannest.in',
-    phone: '+91 98480 12345',
-    passwordHash: 'Demo@1234', // stored in plain text only for dev mock
-    createdAt: '2024-11-01T09:00:00Z',
-  },
-];
-
-// Simulate network delay
-const delay = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
-
-function generateId(): string {
-  return Math.random().toString(36).slice(2, 10);
+export function authError(error: unknown) {
+  const { code, status, name } = (error ?? {}) as { code?: string; status?: number; name?: string };
+  if (status === 429 || code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') return 'Too many requests. Try again later.';
+  if (status === 504 || name === 'AbortError') return 'Request timed out. Please retry.';
+  if (name === 'AuthRetryableFetchError' || name === 'TypeError') return 'Connection failed or timed out. Please retry.';
+  return messages[code ?? ''] ?? 'Unable to complete the request. Please try again.';
 }
 
-function generateToken(): string {
-  return `mock_tok_${generateId()}_${Date.now()}`;
+async function run<T>(operation: () => Promise<T & {error: unknown}>) {
+  try {
+    const result = await operation();
+    if (result.error) throw result.error;
+    return {ok:true as const, value:result};
+  } catch (error) {
+    return {ok:false as const, message:authError(error), code:(error as {code?:string})?.code};
+  }
 }
 
-// ── Service interface ─────────────────────────────────────────
-
-export interface AuthServiceInterface {
-  register(data: RegisterFormData): Promise<AuthSession>;
-  login(data: LoginFormData): Promise<AuthSession>;
-  sendResetLink(email: string): Promise<{ sent: boolean; destination: string }>;
-  sendResetOtp(phone: string): Promise<{ sent: boolean; destination: string }>;
-  logout(): Promise<void>;
-}
-
-// ── Mock implementation ───────────────────────────────────────
-
-export const authService: AuthServiceInterface = {
-  async register(data: RegisterFormData): Promise<AuthSession> {
-    await delay(1200);
-
-    const existing = MOCK_USERS.find(
-      (u) => u.email.toLowerCase() === data.email.toLowerCase()
-    );
-    if (existing) {
-      throw new Error('An account with this email already exists.');
+// Both operations are direct requests without redirect challenges. Keep the SDK's
+// PKCE configuration for deployments that still use email links.
+async function postEmailAuth(path: 'signup' | 'recover', payload: object) {
+  const { url, publishableKey } = getSupabaseEnv();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(url + '/auth/v1/' + path, {
+      method: 'POST',
+      headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const body = await response.json() as {
+      error_code?: string;
+      access_token?: string;
+      refresh_token?: string;
+    };
+    if (!response.ok) {
+      const code = body.error_code;
+      if (path === 'recover' && code === 'user_not_found') return {};
+      if (code === 'user_already_exists' || code === 'email_exists') {
+        throw { code: 'registration_incomplete' };
+      }
+      throw { code, status: response.status };
     }
+    return body;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-    const newUser: User & { passwordHash: string } = {
-      id: `usr_${generateId()}`,
-      fullName: data.fullName,
-      email: data.email,
-      phone: data.phone,
-      passwordHash: data.password,
-      createdAt: new Date().toISOString(),
-    };
-
-    MOCK_USERS.push(newUser);
-
-    const session: AuthSession = {
-      user: {
-        id: newUser.id,
-        fullName: newUser.fullName,
-        email: newUser.email,
-        phone: newUser.phone,
-        createdAt: newUser.createdAt,
-      },
-      token: generateToken(),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    };
-
-    return session;
-  },
-
-  async login(data: LoginFormData): Promise<AuthSession> {
-    await delay(1000);
-
-    const user = MOCK_USERS.find(
-      (u) =>
-        u.email.toLowerCase() === data.identifier.toLowerCase() ||
-        u.phone.replace(/\s/g, '') === data.identifier.replace(/\s/g, '')
-    );
-
-    if (!user || user.passwordHash !== data.password) {
-      throw new Error('Incorrect password. Please try again.');
+export const recoveryKey = 'univcrm-recovery';
+let recoveryUser: string | undefined;
+export const authService = {
+  signUp: ({email,password,fullName,phone}:RegisterFormData) => run(async () => {
+    const body = await postEmailAuth('signup', {
+      email, password, data: { full_name: fullName.trim(), phone: phone.trim() },
+    });
+    if (!body.access_token || !body.refresh_token) throw { code: 'registration_incomplete' };
+    const { error } = await auth.setSession({
+      access_token: body.access_token,
+      refresh_token: body.refresh_token,
+    });
+    return { error };
+  }),
+  signIn: ({identifier,password}:LoginFormData) => run(()=>auth.signInWithPassword({email:identifier,password})),
+  resendVerificationEmail: (email:string) => run(()=>auth.resend({type:'signup',email,options:{emailRedirectTo:verify}})),
+  requestPasswordReset: (email: string) => run(async () => {
+    if (!useRecoveryCode) {
+      const { error } = await auth.resetPasswordForEmail(email, { redirectTo: reset });
+      return { error: error?.code === 'user_not_found' ? null : error };
     }
-
-    const session: AuthSession = {
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        phone: user.phone,
-        createdAt: user.createdAt,
-      },
-      token: generateToken(),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    };
-
-    return session;
-  },
-
-  async sendResetLink(email: string): Promise<{ sent: boolean; destination: string }> {
-    await delay(1500);
-    // In development, we simulate delivery regardless of whether the account exists
-    // so as not to leak account information. Backend must enforce the same.
-    return { sent: true, destination: email };
-  },
-
-  async sendResetOtp(phone: string): Promise<{ sent: boolean; destination: string }> {
-    await delay(1500);
-    return { sent: true, destination: phone };
-  },
-
-  async logout(): Promise<void> {
-    await delay(300);
-  },
+    await postEmailAuth('recover', { email });
+    return { error: null };
+  }),
+  verifyRecoveryCode: (email: string, token: string) => run(async () => {
+    if (!recoveryCodePattern.test(token)) throw { code: 'invalid_recovery_code' };
+    recoveryUser = undefined;
+    // Persist only a flag before the SDK saves a session. An interrupted reset
+    // must sign out on restart instead of restoring access to the dashboard.
+    await storage.setItem(recoveryKey, 'pending');
+    const { data, error } = await auth.verifyOtp({ email, token, type: 'recovery' });
+    if (error || !data.session) {
+      await storage.removeItem(recoveryKey);
+      if (error && ![400, 401, 403, 422].includes(error.status ?? 0)) throw error;
+      throw { code: 'invalid_recovery_code' };
+    }
+    recoveryUser = data.session.user.id;
+    return { error: null };
+  }),
+  getSession: () => run(()=>auth.getSession()),
+  getCurrentUser: () => run(()=>auth.getUser()),
+  signOut: (scope:'local'|'global'='local') => run(async()=>{
+    recoveryUser = undefined;
+    const result = await auth.signOut({scope});
+    if (!result.error) await storage.removeItem(recoveryKey);
+    return result;
+  }),
+  handleAuthCallback: (url:string) => run(async()=>{
+    const [path,query] = url.split('?');
+    const recovery = !useRecoveryCode && path === reset;
+    if ((!recovery && path !== verify) || url.split('?').length !== 2 || !/^(code|sb_flow_id)=[a-zA-Z0-9_-]+(&(code|sb_flow_id)=[a-zA-Z0-9_-]+)?$/.test(query)) throw {code:'otp_expired'};
+    const params = new URLSearchParams(query);
+    const match = params.getAll('code');
+    if (match.length !== 1) throw {code:'otp_expired'};
+    await storage.setItem(recoveryKey,'pending');
+    const {data,error} = await auth.exchangeCodeForSession(match[0], {flowId:params.get('sb_flow_id') ?? undefined});
+    if (error || !data.session) {
+      await storage.removeItem(recoveryKey);
+      throw error ?? {code:'otp_expired'};
+    }
+    if (('redirectType' in data && data.redirectType === 'recovery') !== recovery) {
+      await authService.signOut();
+      throw {code:'otp_expired'};
+    }
+    if (!recovery) await storage.removeItem(recoveryKey);
+    recoveryUser = recovery ? data.session.user.id : undefined;
+    return {error:null,recovery};
+  }),
+  updatePassword: (password:string) => run(async()=>{
+    const {data,error} = await auth.getUser();
+    if (error) throw error;
+    if (!recoveryUser || data.user.id !== recoveryUser) throw {code:'session_not_found'};
+    return auth.updateUser({password});
+  }),
 };

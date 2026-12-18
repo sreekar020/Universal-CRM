@@ -11,8 +11,10 @@
     "expo-constants": "~57.0.23",
     "expo-font": "~57.0.4",
     "expo-linking": "~57.0.14",
+    "expo-print": "~57.0.2",
     "expo-router": "~57.0.32",
     "expo-secure-store": "~57.0.4",
+    "expo-sharing": "~57.0.27",
     "expo-splash-screen": "~57.0.12",
     "expo-sqlite": "~57.0.7",
     "expo-status-bar": "~57.0.1",
@@ -31,14 +33,19 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "eslint": "9.39.2",
+    "eslint-config-expo": "~57.0.2",
     "supabase": "^3.7.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
+    "start:local": "node scripts/start-local.mjs",
+    "test:crm": "node supabase/tests/bootstrap.mjs && node supabase/tests/auth.mjs && node supabase/tests/crm.mjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "lint": "expo lint"
   },
   "private": true
 }

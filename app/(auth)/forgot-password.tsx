@@ -3,6 +3,7 @@
 //  Route: /(auth)/forgot-password
 // ─────────────────────────────────────────────────────────────
 
+import { Resend } from '../../src/components/AuthFeedback';
 import React, { useState } from 'react';
 import {
   View,
@@ -19,23 +20,22 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   forgotPasswordEmailSchema,
-  forgotPasswordPhoneSchema,
   type ForgotPasswordEmailData,
-  type ForgotPasswordPhoneData,
 } from '../../src/schemas';
-import { authService } from '../../src/services/auth/authService';
-import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
+import { verifyResetCode } from '../../src/services/auth/bootstrap';
+import { authService, recoveryCodePattern, useRecoveryCode } from '../../src/services/auth/authService';
+import { colors, textStyles, spacing, layout } from '../../src/theme';
 import { FormInput } from '../../src/components/ui/FormInput';
 import { PrimaryButton } from '../../src/components/ui/Button';
 import { ArrowLeftIcon, MailIcon } from '../../src/components/ui/Icons';
 
-type RecoveryMethod = 'email' | 'phone';
 
 export default function ForgotPasswordScreen() {
   const insets = useSafeAreaInsets();
-  const [method, setMethod] = useState<RecoveryMethod>('email');
-  const [sent, setSent] = useState(false);
-  const [sentDestination, setSentDestination] = useState('');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
   // Email form
@@ -45,44 +45,45 @@ export default function ForgotPasswordScreen() {
     mode: 'onTouched',
   });
 
-  // Phone form
-  const phoneForm = useForm<ForgotPasswordPhoneData>({
-    resolver: zodResolver(forgotPasswordPhoneSchema),
-    defaultValues: { phone: '' },
-    mode: 'onTouched',
-  });
+  const isSubmitting = emailForm.formState.isSubmitting;
+  const busy = isSubmitting || verifying || resending;
+  const delivery = useRecoveryCode ? 'an 8-digit password reset code' : 'a password reset link';
+  const handleEmailSubmit = async ({ email: address }: ForgotPasswordEmailData) => {
+    if (busy) return;
+    setServerError(null);
+    const result = await authService.requestPasswordReset(address);
+    if (result.ok) setEmail(address);
+    else setServerError(result.message);
+  };
 
-  const isSubmitting = emailForm.formState.isSubmitting || phoneForm.formState.isSubmitting;
-
-  const handleEmailSubmit = async (data: ForgotPasswordEmailData) => {
+  const resendCode = async () => {
+    setResending(true);
     setServerError(null);
     try {
-      const result = await authService.sendResetLink(data.email);
-      if (result.sent) {
-        setSentDestination(result.destination);
-        setSent(true);
-      }
-    } catch {
-      setServerError('Something went wrong. Please try again.');
+      const result = await authService.requestPasswordReset(email);
+      if (result.ok) setCode('');
+      return result;
+    } finally {
+      setResending(false);
     }
   };
 
-  const handlePhoneSubmit = async (data: ForgotPasswordPhoneData) => {
+  const verifyCode = async () => {
+    if (busy || !recoveryCodePattern.test(code)) return;
+    setVerifying(true);
     setServerError(null);
-    try {
-      const result = await authService.sendResetOtp(data.phone);
-      if (result.sent) {
-        setSentDestination(result.destination);
-        setSent(true);
-      }
-    } catch {
-      setServerError('Something went wrong. Please try again.');
+    const error = await verifyResetCode(email, code);
+    if (error) {
+      setServerError(error);
+      setVerifying(false);
     }
   };
 
-  const handleResend = () => {
-    setSent(false);
-    setSentDestination('');
+  const goBack = () => {
+    if (!email) return router.replace('/(auth)/login');
+    setEmail('');
+    setCode('');
+    setServerError(null);
   };
 
   return (
@@ -101,7 +102,8 @@ export default function ForgotPasswordScreen() {
         {/* Back Button */}
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => router.back()}
+          disabled={busy}
+          onPress={goBack}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
           <ArrowLeftIcon size={22} color={colors.textPrimary} />
@@ -109,38 +111,14 @@ export default function ForgotPasswordScreen() {
 
         {/* Heading */}
         <View style={styles.heroSection}>
-          <Text style={styles.heading}>Reset your password</Text>
+          <Text style={styles.heading}>{email ? 'Check your inbox' : 'Reset your password'}</Text>
           <Text style={styles.subheading}>
-            {method === 'email'
-              ? "Enter the email linked to your workspace. We'll send a secure reset link."
-              : "Enter your registered phone number. We'll send a one-time passcode."}
+            {email
+              ? 'If an account exists for ' + email + ', you will receive ' + delivery + '.'
+              : 'Enter your email to receive ' + delivery + '.'}
           </Text>
         </View>
-
-        {/* Method Selector */}
-        <View style={styles.segmented}>
-          <TouchableOpacity
-            style={[styles.segmentBtn, method === 'email' && styles.segmentBtnActive]}
-            onPress={() => setMethod('email')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.segmentText, method === 'email' && styles.segmentTextActive]}>
-              Email
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.segmentBtn, method === 'phone' && styles.segmentBtnActive]}
-            onPress={() => setMethod('phone')}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.segmentText, method === 'phone' && styles.segmentTextActive]}>
-              Phone OTP
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Form — Email */}
-        {!sent && method === 'email' && (
+        {!email && (
           <View style={styles.formBlock}>
             <Controller
               control={emailForm.control}
@@ -148,7 +126,7 @@ export default function ForgotPasswordScreen() {
               render={({ field: { onChange, onBlur, value } }) => (
                 <FormInput
                   label="Work Email"
-                  placeholder="sreekar@urbannest.in"
+                  placeholder="you@company.com"
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -164,7 +142,7 @@ export default function ForgotPasswordScreen() {
               <Text style={styles.errorText}>{serverError}</Text>
             )}
             <PrimaryButton
-              label={isSubmitting ? 'Sending…' : 'Send Reset Link'}
+              label={isSubmitting ? 'Sending…' : useRecoveryCode ? 'Send Code' : 'Send Reset Link'}
               onPress={emailForm.handleSubmit(handleEmailSubmit)}
               loading={isSubmitting}
               disabled={isSubmitting}
@@ -172,60 +150,45 @@ export default function ForgotPasswordScreen() {
           </View>
         )}
 
-        {/* Form — Phone */}
-        {!sent && method === 'phone' && (
+        {!!email && useRecoveryCode && (
           <View style={styles.formBlock}>
-            <Controller
-              control={phoneForm.control}
-              name="phone"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <FormInput
-                  label="Phone Number"
-                  placeholder="+91 98480 12345"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  error={phoneForm.formState.errors.phone?.message}
-                  keyboardType="phone-pad"
-                />
-              )}
+            <FormInput
+              label="One-time code"
+              placeholder="Enter the 8-digit code"
+              value={code}
+              onChangeText={value => {
+                setCode(value.replace(/[^0-9]/g, '').slice(0, 8));
+                setServerError(null);
+              }}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              autoFocus
+              editable={!busy}
+              error={serverError ?? undefined}
+              onSubmitEditing={verifyCode}
             />
-            {serverError && (
-              <Text style={styles.errorText}>{serverError}</Text>
-            )}
             <PrimaryButton
-              label={isSubmitting ? 'Sending OTP…' : 'Send OTP'}
-              onPress={phoneForm.handleSubmit(handlePhoneSubmit)}
-              loading={isSubmitting}
-              disabled={isSubmitting}
+              label="Verify Code"
+              onPress={verifyCode}
+              disabled={busy || !recoveryCodePattern.test(code)}
+              loading={verifying}
             />
+            <Resend send={resendCode} disabled={verifying} label="Resend Code" />
+            <TouchableOpacity disabled={busy} onPress={goBack} style={styles.backToLogin}>
+              <Text style={styles.backToLoginText}>Use a different email</Text>
+            </TouchableOpacity>
           </View>
         )}
-
-        {/* Confirmation Surface */}
-        {sent && (
-          <View style={styles.confirmationCard}>
-            <View style={styles.confirmIconWrap}>
-              <MailIcon size={28} color={colors.primary} />
-            </View>
-            <Text style={styles.confirmTitle}>Check your inbox</Text>
-            <Text style={styles.confirmBody}>
-              {method === 'email'
-                ? `We sent a reset link to ${sentDestination}. It expires in 30 minutes.`
-                : `We sent a one-time code to ${sentDestination}.`}
-            </Text>
-            <Text style={styles.confirmNote}>
-              Didn't get it?{' '}
-              <Text style={styles.resendLink} onPress={handleResend}>
-                Resend
-              </Text>
-            </Text>
+        {!!email && !useRecoveryCode && (
+          <View style={styles.formBlock}>
+            <Resend send={resendCode} />
           </View>
         )}
 
         {/* Back to Login */}
         <TouchableOpacity
           style={styles.backToLogin}
+          disabled={busy}
           onPress={() => router.replace('/(auth)/login')}
         >
           <Text style={styles.backToLoginText}>Back to Login</Text>
@@ -258,36 +221,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     lineHeight: 22,
   },
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: colors.bgMuted,
-    borderRadius: radius.card,
-    padding: 4,
-    marginBottom: spacing[3],
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: spacing[1],
-    borderRadius: radius.md,
-    alignItems: 'center',
-  },
-  segmentBtnActive: {
-    backgroundColor: colors.bgSurface,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  segmentText: {
-    ...textStyles.bodyMedium,
-    color: colors.textSecondary,
-    fontSize: 14,
-  },
-  segmentTextActive: {
-    color: colors.textPrimary,
-    fontWeight: '600',
-  },
   formBlock: {
     gap: spacing[2],
     marginBottom: spacing[3],
@@ -295,45 +228,6 @@ const styles = StyleSheet.create({
   errorText: {
     ...textStyles.caption,
     color: colors.textError,
-  },
-  confirmationCard: {
-    backgroundColor: colors.bgSurface,
-    borderRadius: radius.cardLg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing[3],
-    alignItems: 'center',
-    gap: spacing[1],
-    marginBottom: spacing[3],
-  },
-  confirmIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.chip,
-    backgroundColor: colors.bgMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing[1],
-  },
-  confirmTitle: {
-    ...textStyles.sectionHeading,
-    color: colors.textPrimary,
-    textAlign: 'center',
-  },
-  confirmBody: {
-    ...textStyles.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  confirmNote: {
-    ...textStyles.caption,
-    color: colors.textSecondary,
-    marginTop: spacing[0.5],
-  },
-  resendLink: {
-    color: colors.primary,
-    fontWeight: '700',
   },
   backToLogin: {
     alignSelf: 'center',

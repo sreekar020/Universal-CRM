@@ -1,3 +1,5 @@
+import JoinTeam from '../../src/components/crm/JoinTeam';
+import { logout } from '../../src/services/auth/bootstrap';
 // ─────────────────────────────────────────────────────────────
 //  Screen 4 — Business Preferences
 //  Route: /(onboarding)/business-preferences
@@ -71,7 +73,7 @@ export default function BusinessPreferencesScreen() {
         <View style={styles.heroSection}>
           <Text style={styles.heading}>What type of business do you run?</Text>
           <Text style={styles.subheading}>
-            We'll configure your pipeline, fields and templates automatically.
+            Choose a business type to set up your pipeline and custom fields.
           </Text>
         </View>
 
@@ -118,6 +120,8 @@ export default function BusinessPreferencesScreen() {
         )}
 
         {/* Continue */}
+        <JoinTeam/>
+        <Text onPress={()=>void logout()} style={{textAlign:"center",padding:12}}>Log Out</Text>
         <PrimaryButton
           label="Continue"
           onPress={handleContinue}

@@ -13,14 +13,14 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { router } from 'expo-router';
+import { restore } from '../../src/services/auth/bootstrap';
+import { completeWorkspaceSetup } from '../../src/services/workspace/workspaceService';
+import { Redirect, router } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { businessSetupSchema, type BusinessSetupFormData } from '../../src/schemas';
-import { workspaceService } from '../../src/services/workspace/workspaceService';
-import { useAppStore, selectSelectedNiche, selectUser } from '../../src/store/appStore';
-import { useCrmStore } from '../../src/store/crmStore';
+import { useAppStore, selectSelectedNiche } from '../../src/store/appStore';
 import { BUSINESS_NICHES, getPipelineSummary } from '../../src/types/niche';
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
 import { SetupProgress } from '../../src/components/ui/OnboardingWidgets';
@@ -46,8 +46,7 @@ const NICHE_ICONS: Record<BusinessNicheId, React.ReactNode> = {
 export default function BusinessSetupScreen() {
   const insets = useSafeAreaInsets();
   const selectedNiche = useAppStore(selectSelectedNiche);
-  const user = useAppStore(selectUser);
-  const completeOnboarding = useAppStore((s) => s.completeOnboarding);
+
   const [serverError, setServerError] = useState<string | null>(null);
 
   const nicheData = selectedNiche ? BUSINESS_NICHES[selectedNiche] : null;
@@ -67,18 +66,21 @@ export default function BusinessSetupScreen() {
     mode: 'onTouched',
   });
 
-  const onSubmit = async (data: BusinessSetupFormData) => {
-    if (!selectedNiche || !user) {
-      setServerError('Missing niche or user. Please go back and try again.');
-      return;
-    }
+  if (!selectedNiche) return <Redirect href="/(onboarding)/business-preferences" />;
+
+  const onSubmit = async (form: BusinessSetupFormData) => {
+    if (isSubmitting) return;
+    const userId = useAppStore.getState().user?.id;
     setServerError(null);
     try {
-      const workspace = await workspaceService.createWorkspace(user.id, selectedNiche, data);
-      useCrmStore.getState().setCurrentNiche(workspace.nicheId);
-      completeOnboarding(workspace);
+      await completeWorkspaceSetup(selectedNiche, form);
+      const state = useAppStore.getState();
+      if (state.status === 'onboarding' && state.user?.id === userId) {
+        // Only the authenticated membership read can unlock the dashboard.
+        await restore();
+      }
     } catch {
-      setServerError('Failed to create workspace. Please try again.');
+      setServerError('Could not finish setup. Check your connection and try again.');
     }
   };
 
@@ -98,7 +100,7 @@ export default function BusinessSetupScreen() {
         {/* Top Nav */}
         <View style={styles.topNav}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            disabled={isSubmitting} onPress={() => router.back()}
             style={styles.backBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
@@ -130,7 +132,7 @@ export default function BusinessSetupScreen() {
               </Text>
             </View>
             <TouchableOpacity
-              onPress={() => router.back()}
+              disabled={isSubmitting} onPress={() => router.back()}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Text style={styles.changeText}>Change</Text>

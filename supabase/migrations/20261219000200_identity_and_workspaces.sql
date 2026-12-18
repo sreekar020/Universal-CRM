@@ -156,9 +156,12 @@ BEGIN
       END IF;
     END IF;
 
-    -- Protect the final active owner from demotion or deactivation
+    -- Serialize concurrent owner membership changes per workspace to prevent
+    -- two co-owners from simultaneously leaving zero active owners.
     IF OLD.role = 'owner' AND OLD.status = 'active'
        AND (NEW.role <> 'owner' OR NEW.status <> 'active') THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended('ws_owner:' || OLD.workspace_id::text, 0));
+
       SELECT count(*) INTO v_active_owners
       FROM public.workspace_members wm
       WHERE wm.workspace_id = OLD.workspace_id
@@ -177,6 +180,8 @@ BEGIN
 
   IF TG_OP = 'DELETE' THEN
     IF OLD.role = 'owner' AND OLD.status = 'active' THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended('ws_owner:' || OLD.workspace_id::text, 0));
+
       SELECT count(*) INTO v_active_owners
       FROM public.workspace_members wm
       WHERE wm.workspace_id = OLD.workspace_id

@@ -3,6 +3,7 @@
 //  Route: /(auth)/login
 // ─────────────────────────────────────────────────────────────
 
+import { Verification } from '../../src/components/AuthFeedback';
 import React, { useState } from 'react';
 import {
   View,
@@ -19,21 +20,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loginSchema, type LoginFormData } from '../../src/schemas';
 import { authService } from '../../src/services/auth/authService';
-import { workspaceService } from '../../src/services/workspace/workspaceService';
-import { useAppStore } from '../../src/store/appStore';
-import { useCrmStore } from '../../src/store/crmStore';
+
 import { colors, textStyles, spacing, layout, radius } from '../../src/theme';
 import { BrandHeader } from '../../src/components/ui/BrandHeader';
 import { FormInput } from '../../src/components/ui/FormInput';
 import { PasswordInput } from '../../src/components/ui/PasswordInput';
 import { PrimaryButton, SecondaryButton } from '../../src/components/ui/Button';
 import { Divider, InlineError } from '../../src/components/ui/OnboardingWidgets';
-import { GoogleIcon, ChevronRightIcon } from '../../src/components/ui/Icons';
+import { GoogleIcon } from '../../src/components/ui/Icons';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const setSession = useAppStore((s) => s.setSession);
-  const loginWithWorkspace = useAppStore((s) => s.loginWithWorkspace);
+
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -48,19 +46,16 @@ export default function LoginScreen() {
 
   const onSubmit = async (data: LoginFormData) => {
     setServerError(null);
-    try {
-      const session = await authService.login(data);
-      const workspace = await workspaceService.getWorkspaceByOwner(session.user.id);
-      if (workspace) {
-        useCrmStore.getState().setCurrentNiche(workspace.nicheId);
-        loginWithWorkspace(session, workspace);
-      } else {
-        setSession(session);
-      }
-    } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Login failed. Please try again.');
+    if (isSubmitting) return;
+    const result = await authService.signIn(data);
+    if (!result.ok) {
+      if (result.code === 'email_not_confirmed') setPending(data.identifier);
+      else setServerError(result.message);
     }
   };
+
+  const [pending,setPending] = useState('');
+  if (pending) return <Verification email={pending} close={()=>setPending('')} />;
 
   const handleGoogleSignIn = () => {
     setServerError('Google Sign-In is not available in this build.');
@@ -84,18 +79,6 @@ export default function LoginScreen() {
           <BrandHeader />
         </View>
 
-        {/* Workspace Summary (shows demo/returning user context) */}
-        <TouchableOpacity style={styles.workspaceBanner} activeOpacity={0.85} onPress={() => {}}>
-          <View style={styles.workspaceAvatar}>
-            <Text style={styles.workspaceAvatarText}>SR</Text>
-          </View>
-          <View style={styles.workspaceInfo}>
-            <Text style={styles.workspaceName}>UnivCRM</Text>
-            <Text style={styles.workspaceLastLogin}>Last login · Yesterday, 6:12 PM</Text>
-          </View>
-          <ChevronRightIcon size={16} color={colors.textSecondary} />
-        </TouchableOpacity>
-
         {/* Heading */}
         <View style={styles.heroSection}>
           <Text style={styles.heading}>Welcome back</Text>
@@ -110,7 +93,7 @@ export default function LoginScreen() {
               name="identifier"
               render={({ field: { onChange, onBlur, value } }) => (
                 <FormInput
-                  label="Email or Phone Number"
+                  label="Email Address"
                   placeholder="you@company.com"
                   value={value}
                   onChangeText={onChange}

@@ -16,7 +16,7 @@ export const registerSchema = z
 
     email: z
       .string()
-      .min(1, 'Email is required')
+      .trim().toLowerCase().min(1, 'Email is required')
       .email('Please enter a valid email address'),
 
     phone: z
@@ -49,7 +49,7 @@ export type RegisterFormData = z.infer<typeof registerSchema>;
 export const loginSchema = z.object({
   identifier: z
     .string()
-    .min(1, 'Email or phone number is required'),
+    .trim().toLowerCase().email('Enter a valid email address'),
 
   password: z.string().min(1, 'Password is required'),
 });
@@ -61,7 +61,7 @@ export type LoginFormData = z.infer<typeof loginSchema>;
 export const forgotPasswordEmailSchema = z.object({
   email: z
     .string()
-    .min(1, 'Email is required')
+    .trim().toLowerCase().min(1, 'Email is required')
     .email('Please enter a valid email address'),
 });
 
@@ -81,18 +81,22 @@ export type ForgotPasswordPhoneData = z.infer<typeof forgotPasswordPhoneSchema>;
 export const businessSetupSchema = z.object({
   businessName: z
     .string()
+    .trim()
     .min(2, 'Business name must be at least 2 characters')
     .max(100, 'Business name is too long'),
 
   businessPhone: z
     .string()
+    .trim()
     .min(6, 'Business phone is too short')
     .max(15, 'Business phone is too long')
     .regex(/^[0-9\s\-\+\(\)]+$/, 'Please enter a valid phone number'),
 
   businessEmail: z
     .string()
+    .trim()
     .min(1, 'Business email is required')
+    .max(254, 'Business email is too long')
     .email('Please enter a valid business email'),
 
   businessAddress: z.string().max(200, 'Address is too long').optional(),

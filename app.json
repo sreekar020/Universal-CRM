@@ -7,9 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "universal-crm",
-    "splash": {
-      "backgroundColor": "#F6F3EB"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.univcrm.app"
@@ -38,7 +35,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-sharing"
     ]
   }
 }

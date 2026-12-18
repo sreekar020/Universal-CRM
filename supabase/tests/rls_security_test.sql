@@ -210,10 +210,34 @@ BEGIN
     RAISE EXCEPTION 'TEST 15 FAIL: owner modified audit_logs';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 
+  -- Finalized document & line item protection
+  BEGIN
+    UPDATE public.documents SET total = 999 WHERE id = '60000000-0000-0000-0000-0000000000a1';
+    RAISE EXCEPTION 'DOC IMMUTABLE FAIL: owner modified sent document total';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  BEGIN
+    INSERT INTO public.document_line_items (workspace_id, document_id, description, quantity, unit_price, position)
+    VALUES ('10000000-0000-0000-0000-00000000000a', '60000000-0000-0000-0000-0000000000a1', 'Injected', 1, 50, 1);
+    RAISE EXCEPTION 'DOC ITEM FAIL: owner added line item to sent document';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+  DELETE FROM public.documents WHERE id = '60000000-0000-0000-0000-0000000000a1';
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'DOC DELETE FAIL: owner deleted sent document'; END IF;
+
+  BEGIN
+    PERFORM token_hash FROM public.team_invitations;
+    RAISE EXCEPTION 'TOKEN HASH FAIL: authenticated read team_invitations.token_hash';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   SELECT count(*) INTO v_count FROM public.lead_financials WHERE workspace_id = '10000000-0000-0000-0000-00000000000a';
   IF v_count <> 2 THEN RAISE EXCEPTION 'OWNER FINANCIAL FAIL: expected 2 rows in lead_financials, got %', v_count; END IF;
 
-  RAISE NOTICE 'TESTS 1-5 & 15 PASS (Owner A isolated, audit_logs immutable, financials visible to owner)';
+  SELECT count(*) INTO v_count FROM public.lead_financials WHERE workspace_id = '10000000-0000-0000-0000-00000000000b';
+  IF v_count <> 0 THEN RAISE EXCEPTION 'FINANCIAL LEAK FAIL: owner A saw WS B financials'; END IF;
+
+  RAISE NOTICE 'TESTS 1-5, 15, DOC IMMUTABILITY & TOKEN_HASH PASS';
 END $$;
 
 -- Switch to Workspace A CLOSER (Test 10)

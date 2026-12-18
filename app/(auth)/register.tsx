@@ -20,7 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { registerSchema, type RegisterFormData } from '../../src/schemas';
 import { authService } from '../../src/services/auth/authService';
-import { useAppStore } from '../../src/store/appStore';
+
 import { colors, textStyles, spacing, layout, radius, BRAND } from '../../src/theme';
 import { BrandHeader } from '../../src/components/ui/BrandHeader';
 import { FormInput } from '../../src/components/ui/FormInput';
@@ -31,7 +31,7 @@ import { GoogleIcon, PhoneIcon } from '../../src/components/ui/Icons';
 
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
-  const setSession = useAppStore((s) => s.setSession);
+
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -53,12 +53,9 @@ export default function RegisterScreen() {
 
   const onSubmit = async (data: RegisterFormData) => {
     setServerError(null);
-    try {
-      const session = await authService.register(data);
-      setSession(session);
-    } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
-    }
+    if (isSubmitting) return;
+    const result = await authService.signUp(data);
+    if (!result.ok) setServerError(result.message);
   };
 
   const handleGoogleSignIn = () => {

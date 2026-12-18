@@ -83,7 +83,7 @@ Seeds **only** the 4 reference templates (zero fake CRM/demo records):
 | `handle_new_user()` | `DEFINER` | `auth.users` trigger creating `profiles` + default `user_preferences` |
 | `guard_profile_immutable()` | `INVOKER` | Blocks changes to `profiles.id` / `created_at` |
 | `guard_workspace_immutable()` | `INVOKER` | Blocks changes to `workspaces.id` / `created_by` / `created_at` |
-| `guard_workspace_member_integrity()` | `DEFINER` | Enforces owner-only role/status edits & blocks removal/demotion of final active owner |
+| `guard_workspace_member_integrity()` | `DEFINER` | Acquires per-workspace `pg_advisory_xact_lock`, enforces owner-only role/status edits, and blocks removal/demotion of final active owner (including concurrent requests) |
 | `validate_lead_custom_fields()` | `DEFINER` | Validates `leads.custom_fields` against active `custom_field_definitions` (never logs sensitive values) |
 | `guard_lead_integrity()` | `DEFINER` | Protects immutable columns, blocks caller reassignment/financial edit/delete, blocks closer delete |
 | `guard_contact_immutable()` | `INVOKER` | Blocks changes to immutable contact columns |

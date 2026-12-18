@@ -1,6 +1,6 @@
 # Supabase Setup & Expo Connection (Sprint 2.1)
 
-This guide documents the Sprint 2.1 Supabase setup for **UnivCRM (`universal-crm`)**. Existing screens still use mock authentication and in-memory CRM data; database schema, RLS policies, and CRUD verification are intentionally deferred to Sprint 2.2.
+UnivCRM uses Supabase Auth, database profiles, preferences and active memberships. CRM records still use local fixtures. See [authentication](authentication.md) for native setup and [verification](sprint-2.3-verification.md) for test results.
 
 ---
 
@@ -115,11 +115,8 @@ npx supabase projects list
 
 ## 7. Known Limitations (Sprint 2.1)
 
-- Existing screens still use mock auth (`authService.ts`) and in-memory CRM state (`crmStore.ts`).
-- `supabase` CLI is initialized locally (`supabase/config.jsonc`) but **not yet linked** to the hosted project until you complete `npx supabase login` and `npx supabase link`.
 - `expo-secure-store` does not support web; web builds use `localStorage`.
 - `expo-secure-store` requires a physical device/simulator build (or Expo Go) to exercise native Keychain/Keystore encryption end to end.
-- No database schema, migrations, or RLS policies exist yet (Sprint 2.2).
 
 ---
 
@@ -141,3 +138,11 @@ npm run web       # Launch in web browser
 npx tsc --noEmit  # Run strict TypeScript check
 ```
 
+
+## Email sign-in
+
+Keep Confirm Email disabled for immediate registration. Allow universal-crm://auth/callback and universal-crm://auth/reset-password in Authentication > URL Configuration. Restart the isolated stack after changing supabase/config.jsonc. Use a native development build. The linked project eglqwoptqbposjmljdah is marked production by the CLI. Never run local fixture tests against it.
+
+## Password reset codes
+
+See [email authentication](authentication.md) for the OTP template and activation steps. The hosted recovery email must include {{ .Token }} before enabling OTP mode. The local stack already uses the code template.

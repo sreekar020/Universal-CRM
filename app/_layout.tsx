@@ -4,9 +4,9 @@
 //  and routes the user to the correct flow based on auth state.
 // ─────────────────────────────────────────────────────────────
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -17,35 +17,24 @@ import {
   Manrope_700Bold,
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useAppStore, selectAuthState } from '../src/store/appStore';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useAppStore } from '../src/store/appStore';
 import { colors } from '../src/theme';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 1, staleTime: 5 * 60 * 1000 },
-  },
-});
+import { queryClient, useAuthBootstrap } from '../src/services/auth/bootstrap';
+import { AuthFeedback } from '../src/components/AuthFeedback';
 
 function RootNavigator() {
-  const authState = useAppStore(selectAuthState);
-
-  useEffect(() => {
-    if (authState === 'unauthenticated') {
-      router.replace('/(auth)/login');
-    } else if (authState === 'onboarding') {
-      router.replace('/(onboarding)/business-preferences');
-    } else if (authState === 'ready') {
-      router.replace('/(crm)/dashboard');
-    }
-  }, [authState]);
-
+  useAuthBootstrap();
+  const status = useAppStore(s=>s.status);
+  if (status==='loading') return <View style={styles.splash}><ActivityIndicator color={colors.primary}/></View>;
+  if (!['guest','onboarding','ready'].includes(status)) return <AuthFeedback/>;
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(onboarding)" />
-      <Stack.Screen name="(crm)" />
-      <Stack.Screen name="index" />
+    <Stack screenOptions={{headerShown:false}}>
+      <Stack.Screen name="index"/>
+      <Stack.Protected guard={status==='guest'}><Stack.Screen name="(auth)"/></Stack.Protected>
+      <Stack.Protected guard={status==='onboarding'}><Stack.Screen name="(onboarding)"/></Stack.Protected>
+      <Stack.Protected guard={status==='ready'}><Stack.Screen name="(crm)"/></Stack.Protected>
     </Stack>
   );
 }
